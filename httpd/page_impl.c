@@ -274,9 +274,9 @@ void send_basic_info(void)
 	str_code_to_html(VERSION_SW);
 	str_code_to_html("\"," JSONQUOTE("build_date") ":\"");
 	str_code_to_html(BUILD_DATE);
-	str_code_to_html("\"," JSONQUOTE("uptime") ":\"0x");
-	reg_to_html_long(RTL837X_REG_SEC_COUNTER);
-	str_code_to_html("\"," JSONQUOTE("hw_ver") ":\"");
+	str_code_to_html("\"," JSONQUOTE("uptime") ":");
+	hex32_to_html(second_counter);
+	str_code_to_html("," JSONQUOTE("hw_ver") ":\"");
 	str_code_to_html(machine.machine_name);
 	str_code_to_html("\"," JSONQUOTE("pcb_ver") ":\"");
 	str_code_to_html(machine_pcb);

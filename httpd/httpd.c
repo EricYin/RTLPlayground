@@ -31,7 +31,6 @@ __xdata uint16_t session_timeout = SESSION_TIMEOUT_DEFAULT;
 #pragma codeseg BANK1
 #pragma constseg BANK1
 
-extern volatile __xdata uint8_t sfr_data[4];
 extern __xdata uint8_t cmd_capture;	/* owned by rtlplayground.c, see write_char_no_syslog() */
 extern __code const uint8_t * __code const hex;
 extern __code const struct f_data f_data[];
@@ -87,7 +86,6 @@ enum reset_action { RESET_REBOOT = 1, RESET_FACTORY };
 __xdata char passwd[21];
 // Up to four logins at once, see sessions.c
 __xdata uint8_t authenticated;
-__xdata uint32_t now;
 
 #define TSTATE_NONE		0
 #define TSTATE_TX		1
@@ -355,8 +353,6 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 		boundary[3] = '-';
 		boundary[i + 4] = 0;
 	}
-
-	read_reg_timer(&now);
 
 	if (session)
 		session_check();
@@ -670,7 +666,6 @@ static void run_login_body(__xdata uint8_t *body)
 {
 	if (content_length >= 4 && strstart(body, "pwd=") && password_matches(body + 4)) {
 		dbg_string("Password accepted!\n");
-		read_reg_timer(&now);
 		slen = strtox(outbuf, LOGIN_REDIRECT "/index.html\r\n"
 				      "Set-Cookie: session=");
 		session_new();

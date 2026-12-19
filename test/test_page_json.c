@@ -276,7 +276,9 @@ static void t_dhcp_snoop_status(void)
 	hw_reset(); out_reset();
 	dhcp_snoop_on = 1;
 	dhcp_snoop_trust = (1 << 0) | (1 << 3);
+	second_counter = 0x89abcdefUL;
 	send_basic_info();
+	CHECK(has("\"uptime\":\"0x89abcdef\""), "uptime uses the software seconds counter across all bytes");
 	CHECK(has("\"hw_ver\":\"HOSTTEST\"") && has("\"pcb_ver\":\"TEST_BOARD\"") &&
 	      has("\"hostname\":\"hosttest\""), "product, PCB and hostname are distinct");
 	CHECK(has("\"dhcp_snoop\":true,\"dhcp_trusted_ports\":[1,4]"), "trusted logical ports become front-panel numbers");

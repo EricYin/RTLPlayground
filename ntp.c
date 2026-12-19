@@ -5,7 +5,6 @@
 
 #include "stdint.h"
 #include "rtl837x_common.h"
-#include "rtl837x_regs.h"
 #include "cmd_parser.h"
 #include "uip/uip.h"
 #include "dhcp.h"
@@ -26,14 +25,12 @@
 #define NTP_SEND	2
 #define NTP_WAIT	3
 
-extern __xdata uint8_t sfr_data[4];
 extern __xdata struct dhcp_state dhcp_state;
 
 __xdata struct ntp_state ntp_state;
 __xdata struct reboot_schedule reboot_schedule;
 static __xdata uint32_t reboot_last_utc;
 __xdata uip_ipaddr_t ntp_ip;
-__xdata uint32_t ntp_now;
 __xdata uint32_t ntp_t;
 __xdata uint16_t ntp_year;
 __xdata uint8_t  ntp_mon, ntp_mday, ntp_hour, ntp_min, ntp_sec, ntp_wday, ntp_mlen;
@@ -42,17 +39,6 @@ __xdata uint8_t  ntp_mon, ntp_mday, ntp_hour, ntp_min, ntp_sec, ntp_wday, ntp_ml
 static __code const uint8_t ntp_mdays[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
 static __code const char ntp_default_server[] = "ntp.aliyun.com";
-
-
-static uint32_t ntp_uptime(void) __reentrant
-{
-	reg_read_m(RTL837X_REG_SEC_COUNTER);
-	((__xdata uint8_t *)&ntp_now)[0] = sfr_data[3];
-	((__xdata uint8_t *)&ntp_now)[1] = sfr_data[2];
-	((__xdata uint8_t *)&ntp_now)[2] = sfr_data[1];
-	((__xdata uint8_t *)&ntp_now)[3] = sfr_data[0];
-	return ntp_now;
-}
 
 
 static uint8_t ntp_divmod(uint8_t d) __reentrant
@@ -159,7 +145,7 @@ static void ntp_connect(__xdata uint8_t *a) __reentrant
 static void ntp_retry(void) __reentrant
 {
 	ntp_state.phase = NTP_IDLE;
-	ntp_state.next = ntp_uptime() + NTP_RETRY;
+	ntp_state.next = second_counter + NTP_RETRY;
 }
 
 
@@ -190,7 +176,7 @@ static void ntp_receive(void) __reentrant
 	((__xdata uint8_t *)&ntp_state.utc)[2] = p[41];
 	((__xdata uint8_t *)&ntp_state.utc)[3] = p[40];
 	ntp_state.utc -= NTP_UNIX_EPOCH;
-	ntp_state.at = ntp_uptime();
+	ntp_state.at = second_counter;
 	ntp_state.stratum = p[1];
 	if (!ntp_state.synced) {
 		ntp_state.synced = 1;
@@ -222,7 +208,7 @@ void ntp_start(void) __banked
 {
 	ntp_state.enabled = 1;
 	ntp_state.phase = NTP_IDLE;
-	ntp_state.next = 0;
+	ntp_state.next = second_counter;
 	ntp_state.addr[0] = ntp_state.addr[1] = ntp_state.addr[2] = ntp_state.addr[3] = 0;
 	ntp_connect(ntp_state.addr);
 }
@@ -241,7 +227,7 @@ void ntp_stop(void) __banked
 void ntp_set_time(uint32_t utc) __banked __reentrant
 {
 	ntp_state.utc = utc;
-	ntp_state.at = ntp_uptime();
+	ntp_state.at = second_counter;
 	ntp_state.stratum = 0;
 	ntp_state.synced = 1;
 	reboot_last_utc = 0;
@@ -266,7 +252,7 @@ static int16_t ntp_local_offset(uint32_t utc) __reentrant
 
 uint32_t ntp_local_time(int16_t *offset) __banked __reentrant
 {
-	uint32_t utc = ntp_state.utc + (ntp_uptime() - ntp_state.at);
+	uint32_t utc = ntp_state.utc + (second_counter - ntp_state.at);
 	int16_t local_offset = ntp_local_offset(utc);
 
 	if (offset)
@@ -286,7 +272,7 @@ bool scheduled_reboot_due(void) __banked __reentrant
 	if (!reboot_schedule.days || !ntp_state.synced)
 		return false;
 
-	uint32_t utc = ntp_state.utc + (ntp_uptime() - ntp_state.at);
+	uint32_t utc = ntp_state.utc + (second_counter - ntp_state.at);
 	uint32_t previous = reboot_last_utc;
 	reboot_last_utc = utc;
 	/* Require a normal tick before acting on a newly set or corrected clock. */
@@ -333,7 +319,7 @@ void ntp_show_time(void) __banked __reentrant
 	print_string(" UTC");
 	ntp_print_offset(off);
 	print_string(off != ntp_state.offset ? " DST, synchronised " : ", synchronised ");
-	ntp_t = ntp_uptime() - ntp_state.at;
+	ntp_t = second_counter - ntp_state.at;
 	ntp_divmod(60);
 	itoa_short(ntp_t);
 	if (ntp_state.stratum) {
@@ -376,7 +362,8 @@ void ntp_callback(uint16_t lport) __banked __reentrant
 		/* Wait for DHCP to apply the address, gateway, and resolver. */
 		if ((dhcp_state.state != DHCP_OFF && dhcp_state.state != DHCP_LEASING)
 		    || (!uip_hostaddr[0] && !uip_hostaddr[1])
-		    || ntp_uptime() < ntp_state.next || dns_state.status == DNS_PENDING
+		    || (int32_t)(second_counter - ntp_state.next) < 0
+		    || dns_state.status == DNS_PENDING
 		    || ping_result.status == PING_RESOLVING)
 			return;
 		memcpy(dns_state.name, ntp_state.server, DNS_NAME_LEN);

@@ -123,6 +123,7 @@ __code const uint8_t netmask[] = { 255, 255, 255, 0};
 
 __xdata struct uip_eth_addr uip_ethaddr;
 
+__xdata uint32_t second_counter;
 volatile __xdata uint32_t ticks;
 extern volatile __xdata uint32_t snmp_uptime;
 
@@ -184,9 +185,6 @@ volatile __bit link_irq;
 volatile __bit rx_irq;
 volatile __bit tick_pending;
 __bit cmd_available;
-// Last known state of the SFP detection/Loss of Signal pins
-__xdata bool button_last;
-__xdata uint8_t button_sec_counter_last;
 volatile __bit tx_buf_empty;
 
 
@@ -911,21 +909,6 @@ void cpy_4(__xdata uint8_t dest[], __xdata uint8_t source[])
 		dest[i] = source[i];
 }
 
-
-void read_reg_timer(__xdata uint32_t * tmr)
-{
-	uint8_t * val = (uint8_t *)tmr;
-	SFR_REG_ADDR_U16 = RTL837X_REG_SEC_COUNTER;
-	SFR_EXEC_GO = SFR_EXEC_READ_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
-	*val++ = SFR_DATA_0;
-	*val++ = SFR_DATA_8;
-	*val++ = SFR_DATA_16;
-	*val = SFR_DATA_24;
-}
-
-
 // Delay for given number of ticks without doing housekeeping
 void delay(uint16_t t)
 {
@@ -1159,47 +1142,40 @@ void flash_default_config(void)
 	print_string("Written default config to flash\n");
 }
 
-void handle_button(void)
+// Sample once per second. Saturate above the longest hold threshold.
+static void handle_button(void)
 {
-	if (machine.reset_pin == GPIO_NA) {
+	static __xdata uint8_t held;
+
+	if (machine.reset_pin == GPIO_NA)
 		return;
-	}
 
-	bool button_pressed = !gpio_pin_test(machine.reset_pin);
-	if (button_last != button_pressed)
-	{
-		print_string(button_pressed ? "Button pressed\n" : "Button released\n");
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
-		uint8_t diff_sec_counter = sfr_data[3] - button_sec_counter_last;
-		button_last = button_pressed;
-		button_sec_counter_last = sfr_data[3];
-
-		if (!button_pressed)
-		{
-			if (diff_sec_counter > 10)
-			{
-				print_string(">10s button detected; reverting to default settings:\n");
-				flash_default_config();
-				print_string("Now resetting...\n");
-				reset_chip();
-			}
-			else if (diff_sec_counter > 3)
-			{
-				print_string(">3s button detected; resetting chip...\n");
-				reset_chip();
-			}
-			else
-			{
-				print_string("Short button press detected; no action.\n");
-				set_sys_led_state(SYS_LED_NORMAL);
-			}
-		}
-		else
-		{
-			// Give the user feedback for button press
+	if (!gpio_pin_test(machine.reset_pin)) {
+		if (!held) {
+			print_string("Button pressed\n");
 			set_sys_led_state(SYS_LED_SLOW);
 		}
+		if (held <= 10)
+			held++;
+		return;
 	}
+	if (!held)
+		return;
+
+	print_string("Button released\n");
+	if (held > 10) {
+		print_string(">10s button detected; reverting to default settings:\n");
+		flash_default_config();
+		print_string("Now resetting...\n");
+		reset_chip();
+	} else if (held > 3) {
+		print_string(">3s button detected; resetting chip...\n");
+		reset_chip();
+	} else {
+		print_string("Short button press detected; no action.\n");
+		set_sys_led_state(SYS_LED_NORMAL);
+	}
+	held = 0;
 }
 
 void check_links(void)
@@ -1276,39 +1252,12 @@ void check_links(void)
 }
 
 
-//
-// An idle function that sleeps for 1 tick and does all the house-keeping
-//
 static void handle_tick(void)
 {
 	if (timer_expired(&second)) {
 		timer_reset(&second);
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
-		uint8_t v = sfr_data[3];
-#ifdef DEBUG
-		print_string("  Tick counter: "); print_long(ticks); write_char('\n');
-#endif
-		v++;
-		sfr_data[3] = v;
-		if (!v) {
-			v = sfr_data[2];
-			v++;
-			sfr_data[2] = v;
-			if (!v) {
-				v = sfr_data[1];
-				v++;
-				sfr_data[1] = v;
-				if (!v) {
-					v = sfr_data[0];
-					v++;
-					sfr_data[0] = v;
-				}
-			}
-		}
-		reg_write_m(RTL837X_REG_SEC_COUNTER);
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
+		second_counter++;
 
-		// Check for button presses once a second
 		handle_button();
 		acl_poll();
 		if (dhcp_snoop_on)
@@ -1329,7 +1278,8 @@ static void handle_tick(void)
 		}
 
 #ifdef DEBUG
-		print_sfr_data();
+		print_string("Uptime ");
+		print_long(second_counter);
 		write_char('\n');
 #endif
 	}
@@ -1730,6 +1680,7 @@ unsigned char __sdcc_external_startup(void)
 void main(void)
 {
 	ticks = 0;
+	second_counter = 0;
 	dhcp_state.state = DHCP_OFF;
 	sbuf_ptr = 0;
 
@@ -1761,9 +1712,6 @@ void main(void)
 	sfp_pins_last = 0x33; // signal LOS and no module inserted (for both slots, even if only 1 present)
 	// We have not detected any link
 	linkbits_last[0] = linkbits_last[1] = linkbits_last[2] = linkbits_last[3] = linkbits_last_p89 = 0;
-
-	button_last = 0;
-	button_sec_counter_last = 0;
 
 	machine_detected.isRTL8373 = 0;
 	machine_detected.isN = 0;
@@ -1849,23 +1797,6 @@ void main(void)
 	ntp_init();
 	wol_init();
 
-#ifdef DEBUG
-	// This register seems to work on the RTL8373 only if also the SDS
-	// Is correctly configured. Therefore, we can test it, here...
-	// Reset seconds counter
-	print_string("\nTIMER-TEST: \n");
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x0);
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER); write_char(' ');
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x1);
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER);
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x2); write_char(' ');
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER);
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x3); write_char(' ');
-	print_reg(RTL837X_REG_SEC_COUNTER);
-#endif
 	stp_enabled = 0;
 	stp_defaults();		/* 802.1D/w default config before any "stp ..." replay */
 	lacpEnabled = 0;

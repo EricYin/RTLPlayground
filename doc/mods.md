@@ -10,9 +10,12 @@ data. Check the board's addressing and data layout before selecting a capacity.
 
 ### Size
 
-The SoC uses 24-bit Flash addresses, covering up to 16 MiB in theory. The
+The SoC uses 24-bit Flash addresses, covering up to 16 MiB. The
 [20240111 board documentation](devices/20240111.md) reports a 16 MiB chip.
-This does not establish compatibility with every chip or board.
+[Upstream](https://github.com/RTLPlayground/firmware/pull/1149) also reports
+a working Winbond W25Q128JV. Check compatibility for the specific board.
+The `fileadder` and `crc_calculator` tools handle images up to 16 MiB.
+The standard image and Web update size remain 512 KiB.
 
 ### Speed
 
@@ -52,5 +55,6 @@ This list is incomplete.
 | Winbond    | W25Q16DV   |
 | Winbond    | W25Q80DV   |
 | Winbond    | W25Q16BV   |
+| Winbond    | W25Q128JV  |
 
 *NOTE*: Part numbers are incomplete. Part numbers may contain additional information such as package, temperature specifications, and even the number of devices on a reel. So always check the datasheet so that you have the right orderable partnumber.

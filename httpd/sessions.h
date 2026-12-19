@@ -15,7 +15,7 @@ void session_init(void) __banked;
 void session_check(void) __banked;
 /* Invalidate the current session and redirect the browser to the login form. */
 void session_logout(void) __banked;
-/* Starts a session at now and writes its id to outbuf at slen */
+/* Starts a session and writes its id to outbuf at slen */
 void session_new(void) __banked;
 
 #endif

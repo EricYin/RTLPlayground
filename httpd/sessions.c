@@ -5,10 +5,8 @@
  * With a single one, logging in from a second browser (or a phone) ended the
  * first browser's session at its next request.
  *
- * This sits in bank 3: the web server's own bank is full, so httpd.c only
- * calls in here. It shares three things with httpd.c: the cookie value it
- * parsed (session), the time read for the request (now) and the result
- * (authenticated); the reply is written to outbuf at slen.
+ * The web server in bank 1 supplies the parsed cookie and receives the
+ * authentication result. Session replies go to outbuf at slen.
  */
 
 #pragma codeseg BANK3
@@ -20,7 +18,6 @@
 
 extern volatile __xdata uint8_t sfr_data[4];
 extern __xdata uint16_t session_timeout;
-extern __xdata uint32_t now;
 extern __xdata uint8_t authenticated;
 extern __xdata uint8_t * __xdata session;
 extern __xdata uint8_t outbuf[];
@@ -42,7 +39,7 @@ static __code const char ss_end[] = " \t:?=\n\r;";
  * rather than in internal RAM. */
 static uint8_t ss_stale(void)
 {
-	if (now - last_session_use[ss_slot] > session_timeout)
+	if (second_counter - last_session_use[ss_slot] > session_timeout)
 		return 1;
 	return 0;
 }
@@ -50,7 +47,7 @@ static uint8_t ss_stale(void)
 /* Likewise a leaf: the 32-bit comparison needs no stack of its own this way */
 static uint8_t ss_older(void)
 {
-	if (last_session_use[ss_slot] < last_session_use[ss_oldest])
+	if ((int32_t)(last_session_use[ss_slot] - last_session_use[ss_oldest]) < 0)
 		return 1;
 	return 0;
 }
@@ -88,7 +85,7 @@ void session_check(void) __banked
 		} else if (ss_match()) {
 			authenticated = 1;
 			ss_hit = ss_slot;
-			last_session_use[ss_slot] = now;
+			last_session_use[ss_slot] = second_counter;
 			return;
 		}
 	}
@@ -125,7 +122,7 @@ void session_new(void) __banked
 			ss_slot = ss_oldest;
 	}
 
-	last_session_use[ss_slot] = now;
+	last_session_use[ss_slot] = second_counter;
 	for (ss_i = 0; ss_i < SESSION_ID_LENGTH; ss_i++) {
 		if (!(ss_i & 7))
 			get_random_32();

@@ -1,7 +1,6 @@
 #include <8051.h>
 #include "cmd_parser.h"
 #include "rtl837x_common.h"
-#include "rtl837x_regs.h"
 #include "rtl837x_sfr.h"
 #include "rtl837x_stp.h"
 #include "uip/uip.h"
@@ -11,7 +10,6 @@
 #pragma constseg BANK5
 
 extern volatile __xdata uint32_t ticks;
-extern volatile __xdata uint8_t sfr_data[4];
 extern __xdata uint16_t management_vlan;
 
 /*
@@ -144,9 +142,7 @@ void health_show(void) __banked
 	static __xdata const struct uip_conn *__xdata volatile slot;
 
 	print_string("up ");
-	reg_read_m(RTL837X_REG_SEC_COUNTER);
-	print_byte(sfr_data[0]); print_byte(sfr_data[1]);
-	print_byte(sfr_data[2]); print_byte(sfr_data[3]);
+	print_long(second_counter);
 	print_string(" ticks ");
 	print_long(ticks);
 	print_string(" loops ");

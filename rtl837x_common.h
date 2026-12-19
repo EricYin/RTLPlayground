@@ -8,6 +8,9 @@
 
 #define SYS_TICK_HZ CLOCK_CONF_SECOND
 
+/* Updated by the main loop, independent of SerDes clocks. */
+extern __xdata uint32_t second_counter;
+
 #define CPU_LOGICAL_PORT        9
 #define CPU_PHYSICAL_PORT       0
 #define MAC_ADDR_LEN    6
@@ -203,7 +206,6 @@ void tcpip_output(void);
 void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan);
 uint8_t read_flash(uint8_t bank, __code const uint8_t *addr);
 void get_random_32(void);
-void read_reg_timer(__xdata uint32_t * tmr);
 bool gpio_pin_test(uint8_t pin);
 void set_sys_led_state(uint8_t state);
 void sds_read(uint8_t sds_id, uint8_t page, uint8_t reg);

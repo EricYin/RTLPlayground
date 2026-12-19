@@ -56,11 +56,6 @@
 #define RTL837X_REG_SMI_MAC_TYPE	0x6330
 #define RTL837X_REG_SMI_PORT_POLLING	0x6334
 
-#define RTL837X_REG_SEC_COUNTER 0x06f4
-#define RTL837X_REG_SEC_COUNTER2 0x06f8
-// Used for counting seconds
-
-
 /*
  * SDS
  */

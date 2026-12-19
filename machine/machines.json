@@ -88,6 +88,11 @@
     "pcb": "RTL_4GT_2XGT_SE_V1_01"
   },
   {
+    "machine": "HASIVO_S600W_4GT_1SX_1XGT",
+    "friendly_name": "Hasivo S600W-4GT-1SX-1XGT",
+    "pcb": "S600P_4G_1XTG_1S_PLUS_V1_02"
+  },
+  {
     "machine": "HASIVO_S600W_4GT_2XGT_SE",
     "friendly_name": "Hasivo S600W-4GT-2XGT-SE",
     "pcb": "S600W_4GT_2XGT_SE"
@@ -278,6 +283,11 @@
     "pcb": "2M_PCB23_V2_0"
   },
   {
+    "machine": "KUWFI_HG0801XG_P",
+    "friendly_name": "KuWFi HG0801XG-P",
+    "pcb": "HG0801XG_V1_1"
+  },
+  {
     "machine": "LIANGUO_2G5F4_10G2_V1_01",
     "friendly_name": "Lianguo 2G5F4_10G2 V1.01",
     "pcb": "2G5F4_10G2_V1_01__LOS51",
@@ -357,6 +367,11 @@
     "machine": "MOKERLINK_2G040210GSM",
     "friendly_name": "MokerLink 2G040210GSM",
     "pcb": "2M_PCB43_V1_1"
+  },
+  {
+    "machine": "MOKERLINK_2G04210GSMX",
+    "friendly_name": "MokerLink 2G04210GSMX",
+    "pcb": "S600P_4G_1XTG_1S_PLUS_V1_02"
   },
   {
     "machine": "MOKERLINK_2G05110GS",
