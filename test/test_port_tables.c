@@ -193,6 +193,10 @@ static void t_flush(void)
 	hw_l2_put(0x010, a, 1, 4, false);
 	hw_l2_put(0x020, b, 1, 4, true);
 	hw_l2_put(0x030, c, 1, 5, false);
+	uint8_t learned[6];
+	hw_reg_set(RTL837x_TBL_DATA_0, 1u << 18);
+	CHECK(port_l2_mac_on_port(4, learned) && !memcmp(a, learned, 6),
+	      "the port lookup clears a previous table delete flag");
 	port_l2_forget_port(4);
 	CHECK(hw_l2_find(a, 1) == 0, "learned entry on port 5 (index 4) gone");
 	CHECK(hw_l2_find(b, 1) != 0, "static entry on the same port stays");

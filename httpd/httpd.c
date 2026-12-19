@@ -170,7 +170,7 @@ bool is_word(__xdata uint8_t *xdata_str_p, __code const uint8_t * __xdata code_s
 }
 
 
-/* name must be lower-case, starting with the '\n' of the previous line's end */
+/* Match a lower-case prefix without regard to case, then skip optional whitespace. */
 __xdata uint8_t *header_value(__xdata uint8_t *p, __code const uint8_t *name)
 {
 	uint8_t u, c;
@@ -882,7 +882,8 @@ void handle_post(uint16_t body_off)
 	} else if (is_word(request_path, "login")) {
 		dbg_string("POST login\n");
 
-		if (!content_type || !is_word(content_type, "application/x-www-form-urlencoded")) {
+		__xdata uint8_t *end = header_value(content_type, "application/x-www-form-urlencoded");
+		if (!end || (*end != ';' && *end != '\r' && *end != '\n')) {
 			dbg_string("Bad request!\n");
 			send_bad_request();
 			return;

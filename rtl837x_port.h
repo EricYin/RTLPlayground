@@ -47,6 +47,7 @@ struct vlan_settings {
 extern __xdata struct vlan_settings vlan_settings;
 
 uint8_t port_l2_forget(void) __banked;
+void port_l2_read_next(uint16_t idx) __banked;
 void port_l2_learned(void) __banked;
 uint16_t port_link_mask(void) __banked;
 bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked;

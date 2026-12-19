@@ -548,9 +548,19 @@ uint8_t port_l2_forget(void) __banked
 }
 
 
+/* Start an indexed unicast walk. Callers keep their own table wait policy. */
+void port_l2_read_next(uint16_t idx) __banked
+{
+	reg_read_m(RTL837x_TBL_DATA_0);
+	/* Clear the previous lookup method and the CLEAR flag left by a deletion. */
+	sfr_data[1] &= 0xf8;
+	sfr_data[2] |= TBL_LUTREAD_NEXT_L2UC << 6;
+	reg_write_m(RTL837x_TBL_DATA_0);
+	REG_WRITE(RTL837X_TBL_CTRL, (idx >> 8) & 0xf, idx, TBL_L2_UNICAST, TBL_EXECUTE);
+}
+
 void port_l2_learned(void) __banked
 {
-	// Whait for any table action to be finished
 	wait_table_ready();
 
 	print_string("\n\tMAC\t\tVLAN\ttype\tport\n");
@@ -560,10 +570,7 @@ void port_l2_learned(void) __banked
 	while (1) {
 		uint8_t port = 0;
 		uint8_t lag;
-		reg_read_m(RTL837x_TBL_DATA_0);
-		REG_WRITE(RTL837x_TBL_DATA_0, sfr_data[0], sfr_data[1],sfr_data[2] | 0xc0, sfr_data[3]);
-
-		REG_WRITE(RTL837X_TBL_CTRL, (entry >> 8) & 0xf, entry, TBL_L2_UNICAST, TBL_EXECUTE);
+		port_l2_read_next(entry);
 
 		wait_table_ready();
 
@@ -637,10 +644,7 @@ bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked
 	if (!mab_table_ready())
 		return false;
 	while (start < 0x1000) {
-		reg_read_m(RTL837x_TBL_DATA_0);
-		REG_WRITE(RTL837x_TBL_DATA_0, sfr_data[0], sfr_data[1] & 0xfc,
-			  sfr_data[2] | (TBL_LUTREAD_NEXT_L2UC << 6), sfr_data[3]);
-		REG_WRITE(RTL837X_TBL_CTRL, start >> 8, start, TBL_L2_UNICAST, TBL_EXECUTE);
+		port_l2_read_next(start);
 		if (!mab_table_ready())
 			return false;
 		reg_read_m(RTL837x_TBL_DATA_0);

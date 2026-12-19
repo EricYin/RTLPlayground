@@ -1280,7 +1280,7 @@ static void scenario_split_content_type(void)
 		"Content-Length: 8\r\n"
 		"Content-Ty";
 	static const char second[] =
-		"pe: application/x-www-form-urlencoded\r\n"
+		"pe: application/x-www-form-urlencoded; charset=UTF-8\r\n"
 		"\r\n"
 		"pwd=1234";
 
@@ -1290,7 +1290,7 @@ static void scenario_split_content_type(void)
 	      "split Content-Type: incomplete header has no response");
 	client_send(TCP_ACK | TCP_PSH, second, (int)strlen(second));
 	CHECK(stream_contains("Location: /index.html\r\n"),
-	      "split Content-Type: field name can span receive events");
+	      "split Content-Type: accept a form with a charset parameter");
 }
 
 static void scenario_split_header_terminator(void)
