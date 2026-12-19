@@ -20,11 +20,11 @@ $(addprefix $(BUILDDIR)/,injector fileadder crc_calculator imagebuilder): | crea
 $(BUILDDIR)/injector: injector.c
 	gcc $^ $(CCFLAGS) $@
 
-$(BUILDDIR)/fileadder: fileadder.c
-	gcc $^ $(CCFLAGS) $@ $(shell pkg-config --cflags --libs zlib)
+$(BUILDDIR)/fileadder: fileadder.c image_io.h
+	gcc $< $(CCFLAGS) $@ $(shell pkg-config --cflags --libs zlib)
 
-$(BUILDDIR)/crc_calculator: crc_calculator.c
-	gcc $^ $(CCFLAGS) $@
+$(BUILDDIR)/crc_calculator: crc_calculator.c image_io.h
+	gcc $< $(CCFLAGS) $@
 
 $(BUILDDIR)/imagebuilder: imagebuilder.c
 	gcc $^ $(CCFLAGS) $@

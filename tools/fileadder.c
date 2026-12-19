@@ -15,18 +15,15 @@
 #include "stdint.h"
 #include "errno.h"
 #include "zlib.h"
+#include "image_io.h"
 
 #define OFFSET 2
 
 // Firmware images can address up to 16 MiB of Flash.
 #define MAX_IMAGE_SIZE 0x1000000
 #define BUFFER_SIZE 0x400000
-char *buffer;
-size_t buf_size;
 // Individual files are read and optionally compressed via this temporary buffer
 char scratch[BUFFER_SIZE];
-FILE *inptr;
-int outptr;
 #define PATH_SIZE 20480
 #define INDEX_SIZE 20480
 #define DEF_SIZE 20480
@@ -143,7 +140,7 @@ int addfile(const char *name, char *dst, size_t cap)
 	}
 
 	// Ensure that the file actually fits into the destination so we don't silently truncate it
-	if (st.st_size >= (off_t)cap) {
+	if (st.st_size < 0 || st.st_size > (off_t)cap) {
 		fprintf(stderr, "%s: %jd byte file does not fit into %zu byte buffer\n", name, (intmax_t)st.st_size, cap);
 		exit(5);
 	}
@@ -160,26 +157,6 @@ int addfile(const char *name, char *dst, size_t cap)
 	}
 
 	return data_read;
-}
-
-
-static int write_all(int fd, const char *data, size_t length)
-{
-	size_t done = 0;
-	while (done < length) {
-		ssize_t written = write(fd, data + done, length - done);
-		if (written < 0) {
-			if (errno == EINTR)
-				continue;
-			return -1;
-		}
-		if (!written) {
-			errno = EIO;
-			return -1;
-		}
-		done += (size_t)written;
-	}
-	return 0;
 }
 
 
@@ -316,7 +293,7 @@ static bool write_index(const char *suffix, const char *text)
 int main(int argc, char **argv)
 {
 	int arg_index;
-	char tmpfilename[] = "image_XXXXXX";
+	FILE *inptr = NULL;
 	struct stat s;
 
 	arguments.add_zero = true;
@@ -329,15 +306,17 @@ int main(int argc, char **argv)
 	arguments.gzip = false;
 
 	argp_parse(&argp, argc, argv, 0, &arg_index, &arguments);
-	if (!arg_index)
-		argp_usage (0);
+	if (argc - arg_index > 1) {
+		fprintf(stderr, "Expected at most one input image\n");
+		return 5;
+	}
 	if (!arguments.data_file || arguments.address >= MAX_IMAGE_SIZE) {
 		fprintf(stderr, "Invalid data file or image bounds\n");
 		return 5;
 	}
 
 	size_t filesize = 0;
-	buf_size = BUFFER_SIZE;
+	size_t buf_size = BUFFER_SIZE;
 	if (arguments.size > 0 && (size_t)arguments.size > buf_size)
 		buf_size = arguments.size;
 
@@ -361,7 +340,7 @@ int main(int argc, char **argv)
 			buf_size = filesize;
 	}
 
-	buffer = calloc(1, buf_size);
+	char *buffer = calloc(1, buf_size);
 	if (!buffer) {
 		perror("Cannot allocate image buffer");
 		if (inptr)
@@ -448,7 +427,7 @@ int main(int argc, char **argv)
 			}
 
 			if (data_read)
-				printf("Data inserted from %s at 0x%x, size: %ld\n", pathbuffer, addr, data_read);
+				printf("Data inserted from %s at 0x%x, size: %zu\n", pathbuffer, addr, data_read);
 
 			addidx(in_file->d_name, addr, data_read);
 			addr += data_read;
@@ -474,7 +453,7 @@ int main(int argc, char **argv)
 				buffer[arguments.address + data_read] = '\0';
 				data_read++;
 			}
-			printf("Data inserted at 0x%x, size: %ld\n", arguments.address, data_read);
+			printf("Data inserted at 0x%x, size: %zu\n", arguments.address, data_read);
 		}
 		end_addr = arguments.address + data_read;
 	}
@@ -493,37 +472,11 @@ int main(int argc, char **argv)
 	append_index(dbuf, sizeof(dbuf), &defbuf_p, "#endif\n");
 
 	if (filesize) {
-		if (!arguments.overwrite)
-			outptr = creat(arguments.output_file, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
-		else
-			outptr = mkstemp(tmpfilename);
-
-		if (outptr < 0) {
-			printf("Cannot open %s\n", arguments.output_file);
+		const char *path = arguments.overwrite ? argv[arg_index] : arguments.output_file;
+		if (write_image(path, buffer, filesize, arguments.overwrite) < 0)
 			return 5;
-		}
-		if (write_all(outptr, buffer, filesize) < 0) {
-			perror("write");
-			close(outptr);
-			if (arguments.overwrite)
-				unlink(tmpfilename);
-			return 5;
-		}
-		if (close(outptr) < 0) {
-			perror("close");
-			if (arguments.overwrite)
-				unlink(tmpfilename);
-			return 5;
-		}
-
-		if (arguments.overwrite) {
-			if (rename(tmpfilename, argv[arg_index])) {
-				fprintf(stderr, "Rename of %s -> %s failed: %s\n", tmpfilename, argv[arg_index], strerror(errno));
-				unlink(tmpfilename);
-				return 5;
-			}
-		}
 	}
+	free(buffer);
 
 	if (arguments.prefix) {
 		if (!write_index("h", dbuf) || !write_index("c", ibuf))

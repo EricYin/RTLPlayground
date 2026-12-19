@@ -8,21 +8,13 @@
 
 #include "stdio.h"
 #include "stdint.h"
-#include "errno.h"
-#include "inttypes.h"
 #include "stdbool.h"
 #include "argp.h"
-#include "string.h"
-#include "fcntl.h"
 #include "stdlib.h"
-#include "unistd.h"
+#include "image_io.h"
 
-
-// Allocate the input size plus space for an appended CRC.
-char *buffer;
 
 struct arguments {
-	char *input_file;
 	char *output_file;
 	bool update;
 	bool verify;
@@ -75,38 +67,16 @@ static struct argp argp = {
 };
 
 
-static int write_all(int fd, const char *data, size_t length)
-{
-	size_t done = 0;
-	while (done < length) {
-		ssize_t written = write(fd, data + done, length - done);
-		if (written < 0) {
-			if (errno == EINTR)
-				continue;
-			return -1;
-		}
-		if (!written) {
-			errno = EIO;
-			return -1;
-		}
-		done += (size_t)written;
-	}
-	return 0;
-}
-
-
 int main(int argc, char **argv)
 {
 	struct arguments arguments = {0};
 	int arg_index;
-	char tmpfilename[] = "crc_XXXXXX";
 	uint16_t crc = 0;
-	int outptr;
 	size_t range;
 
 	argp_parse(&argp, argc, argv, 0, &arg_index, &arguments);
-	if (arg_index >= argc) {
-		fprintf(stderr, "An input image is required\n");
+	if (argc - arg_index != 1) {
+		fprintf(stderr, "Expected one input image\n");
 		return 5;
 	}
 
@@ -128,7 +98,7 @@ int main(int argc, char **argv)
 		return 5;
 	}
 	rewind(inptr);
-	buffer = calloc(1, filesize + 2);
+	char *buffer = malloc(filesize + 2);
 	if (!buffer) {
 		perror("Cannot allocate image buffer");
 		fclose(inptr);
@@ -171,33 +141,8 @@ int main(int argc, char **argv)
 		buffer[range] = (char)crc;
 		buffer[range + 1] = (char)(crc >> 8);
 
-		if (arguments.update)
-			outptr = mkstemp(tmpfilename);
-		else
-			outptr = creat(arguments.output_file, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
-		if (outptr < 0) {
-			perror("Cannot open output file");
-			free(buffer);
-			return 5;
-		}
-		if (write_all(outptr, buffer, filesize) < 0) {
-			perror("write");
-			close(outptr);
-			if (arguments.update)
-				unlink(tmpfilename);
-			free(buffer);
-			return 5;
-		}
-		if (close(outptr) < 0) {
-			perror("close");
-			if (arguments.update)
-				unlink(tmpfilename);
-			free(buffer);
-			return 5;
-		}
-		if (arguments.update && rename(tmpfilename, argv[arg_index]) < 0) {
-			perror("rename");
-			unlink(tmpfilename);
+		const char *path = arguments.update ? argv[arg_index] : arguments.output_file;
+		if (write_image(path, buffer, filesize, arguments.update) < 0) {
 			free(buffer);
 			return 5;
 		}
