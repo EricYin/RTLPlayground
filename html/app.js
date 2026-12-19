@@ -173,7 +173,6 @@ var LANG = {
         p_txbias: "TX bias",
         p_txpower: "TX power",
         p_rxpower: "RX power",
-        p_reported: " (module-reported)",
         p_txfault: "TX fault",
         p_txdis: "TX disabled",
         p_rxlos: "RX LOS",
@@ -698,7 +697,6 @@ var LANG = {
         p_txbias: "TX 偏置电流",
         p_txpower: "TX 光功率",
         p_rxpower: "RX 光功率",
-        p_reported: "（模块报告）",
         p_txfault: "TX 故障",
         p_txdis: "TX 禁用",
         p_rxlos: "RX 信号丢失",
@@ -1895,14 +1893,13 @@ function sfpDiagnosticRows(p) {
         hasState = false;
     }
     if (ext) {
-        var reported = p.sfp_ddm_inferred ? t("p_reported") : "";
         var tx = calSO(pU16(p.sfp_txpower), p.sfp_txpower_cal) / 10000;
         var rx = calRx(pU16(p.sfp_rxpower), p.sfp_rxpower_cal) / 10000;
         if (hasSfpWord(p.sfp_temp)) rows.push([t("p_temp"), (calSO(pI16(p.sfp_temp), p.sfp_temp_cal) / 256).toFixed(1) + " \u00b0C"]);
         if (hasSfpWord(p.sfp_vcc)) rows.push([t("p_vcc"), (calSO(pU16(p.sfp_vcc), p.sfp_vcc_cal) / 10000).toFixed(2) + " V"]);
-        if (hasSfpWord(p.sfp_txbias)) rows.push([t("p_txbias"), (calSO(pU16(p.sfp_txbias), p.sfp_txbias_cal) / 500).toFixed(1) + " mA" + reported]);
-        if (hasSfpWord(p.sfp_txpower)) rows.push([t("p_txpower"), tx.toFixed(3) + " mW / " + dBm(tx).toFixed(2) + " dBm" + reported]);
-        if (hasSfpWord(p.sfp_rxpower)) rows.push([t("p_rxpower"), rx.toFixed(3) + " mW / " + dBm(rx).toFixed(2) + " dBm" + reported]);
+        if (hasSfpWord(p.sfp_txbias)) rows.push([t("p_txbias"), (calSO(pU16(p.sfp_txbias), p.sfp_txbias_cal) / 500).toFixed(1) + " mA"]);
+        if (hasSfpWord(p.sfp_txpower)) rows.push([t("p_txpower"), tx.toFixed(3) + " mW / " + dBm(tx).toFixed(2) + " dBm"]);
+        if (hasSfpWord(p.sfp_rxpower)) rows.push([t("p_rxpower"), rx.toFixed(3) + " mW / " + dBm(rx).toFixed(2) + " dBm"]);
         if (hasState) rows.push([t("p_txfault"), t((Number(p.sfp_state) & 0x4) ? "c_yes" : "c_no")]);
         if (hasState) rows.push([t("p_txdis"), t((Number(p.sfp_state) & 0x80) ? "c_yes" : "c_no")]);
     }

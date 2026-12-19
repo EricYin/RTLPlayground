@@ -47,9 +47,13 @@ function moduleFields(hex, label) {
     const wavelength = data[60] * 256 + data[61];
     const rate = data[12] === 255 ? data[66] * 250 : data[12] * 100;
     const oui = data.slice(37, 40).some(Boolean) && hex.slice(74, 80).match(/../g).join(":").toUpperCase();
-    const medium = connectorCode === 34 ? label.twistedPair : copper & 4 ? label.passive : copper & 8 ? label.active :
-        wavelength && wavelength !== 65535 && ![33, 35].includes(connectorCode) ? label.optical : "";
-    const wave = connectorCode === 34 ? label.inapplicable : medium === label.optical && wavelength + " nm";
+    // A0h byte 9 can identify twisted pair even when the connector code is ambiguous.
+    const optical = wavelength && wavelength !== 65535 && ![33, 35].includes(connectorCode);
+    const twistedPair = connectorCode === 34 ||
+        (data[9] === 0x40 && !copper && !wavelength && !data[3] && !data[6] && !data[36]);
+    const medium = twistedPair ? label.twistedPair : copper & 4 ? label.passive : copper & 8 ? label.active :
+        optical ? label.optical : "";
+    const wave = twistedPair ? label.inapplicable : medium === label.optical && wavelength + " nm";
     return [
         [label.type, "SFP/SFP+/SFP28"], [label.connector, connector],
         [label.compliance, compliance.join(", ")], [label.medium, medium],
