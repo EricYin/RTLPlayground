@@ -500,8 +500,9 @@ var LANG = {
         t_failed: "failed: {c}",
         fw_title: "Firmware update",
         fw_intro: "Upload an RTLPlayground image (512 KiB .bin). The image is staged to flash and CRC-checked; on success the switch reboots itself, re-verifies the image and applies it. The startup configuration is preserved.",
+        fw_choose: "Choose file",
         fw_upload: "Upload",
-        fw_checking: "{f}: {n} bytes. Checking...",
+        fw_checking: "{n} bytes. Checking...",
         fw_size_err: "Image is {n} bytes. Expected 524288 bytes (512 KiB).",
         fw_magic_err: "missing bank header / LJMP magic: not a firmware image",
         fw_crc_err: "CRC16 check failed: corrupt image",
@@ -765,7 +766,7 @@ var LANG = {
         stp_pcs: "路径开销",
         stp_pcs_long: "长格式 (32 bit)",
         stp_pcs_short: "短格式 (16 bit)",
-        stp_bh: "STP 禁用时的 BPDU 处理方式",
+        stp_bh: "禁用时的 BPDU 处理",
         stp_bh_flood: "泛洪",
         stp_bh_filter: "过滤",
         stp_r4: "备份端口",
@@ -1024,8 +1025,9 @@ var LANG = {
         t_failed: "失败: {c}",
         fw_title: "固件升级",
         fw_intro: "上传 RTLPlayground 镜像 (512 KiB 的 .bin)。镜像会写入 Flash 并进行 CRC 校验；成功后交换机自动重启，再次校验并应用镜像。启动配置将被保留。",
+        fw_choose: "选择文件",
         fw_upload: "上传",
-        fw_checking: "{f}: {n} 字节。正在检查...",
+        fw_checking: "{n} 字节。正在检查...",
         fw_size_err: "镜像为 {n} 字节，须为 524288 字节（512 KiB）。",
         fw_magic_err: "缺少 bank 头 / LJMP 魔数: 不是固件镜像",
         fw_crc_err: "CRC16 校验失败: 镜像已损坏",
@@ -1146,7 +1148,8 @@ function esc(s) {
 }
 
 function badge(txt, cls, tip) {
-    return '<span class="badge' + (cls ? " " + cls : "") + '"' + (tip ? ' title="' + esc(tip) + '"' : "") + ">" + esc(txt) + (tip ? " 🛈" : "") + "</span>"
+    var label = esc(txt).replaceAll("/", "/<wbr>");
+    return '<span class="badge' + (cls ? " " + cls : "") + '"' + (tip ? ' title="' + esc(tip) + '"' : "") + ">" + label + (tip ? " 🛈" : "") + "</span>"
 }
 
 function linkUp(p) {
@@ -1940,7 +1943,12 @@ function detailTable(p) {
     ]));
     var body = tb.createTBody();
     portRows(p).forEach(function([label, text, count]) {
-        var value = h("td", {text: text});
+        var value = h("td");
+        // Keep each module identifier, power reading or advertised mode together.
+        text.split(/(?<=[/,]) /).forEach(function(part, i, parts) {
+            if (i) value.append(" ");
+            value.append(parts.length === 1 ? part : h("span", {class: "detail-part", text: part}));
+        });
         if (count !== undefined) value.title = count;
         body.appendChild(h("tr", null, [h("td", {class: "mut", text: label}), value]));
     });
@@ -2027,8 +2035,9 @@ function renderInfo() {
     updateClock();
     var ntpAddress = S.info.ntp_address;
     $("sy-ntpaddr").textContent = ntpAddress && ntpAddress !== "0.0.0.0" ? ntpAddress : "-";
-    if (S.info.hostname) {
-        $("brandname").textContent = $("brandname").title = document.title = S.info.hostname;
+    if (S.info.hostname && $("brandname").title !== S.info.hostname) {
+        $("brandname").title = document.title = S.info.hostname;
+        $("brandname").innerHTML = esc(S.info.hostname).replace(/[-_.]/g, "$&<wbr>");
         // Remembered per switch (each has its own origin) for the login page tab
         try {
             localStorage.setItem("rtl_host", S.info.hostname);
@@ -2564,7 +2573,8 @@ function stpLoad() {
             var trip = (pt.f & STP_PF.TRIP) ? " " + badge(t("stp_trip"), "bad", t("stp_trip_t")) : "";
             $("stro" + p).textContent = s.on && pt.role ? t("stp_r" + pt.role) : "-";
             $("stst" + p).innerHTML = s.on ? (pt.lk ? badge(t("stp_s" + pt.st), pt.st === 3 ? "ok" : "") : badge(t("stp_nolink"))) + trip : "-";
-            $("stdb" + p).textContent = s.on ? fmtBridge(pt.db) : "-";
+            // Let a long bridge MAC wrap between its two three-octet groups.
+            $("stdb" + p).innerHTML = s.on ? esc(fmtBridge(pt.db)).replace(/^(?:[^:]+:){3}/, "$&<wbr>") : "-";
             $("stdp" + p).textContent = s.on ? parseInt(pt.dp.slice(0, 2), 16) + "." + parseInt(pt.dp.slice(2), 16) : "-";
             $("stdc" + p).textContent = s.on ? parseInt(pt.dc) : "-";
             $("stoe" + p).textContent = s.on ? t((pt.f & STP_PF.OPEREDGE) ? "c_yes" : "c_no") : "-";
@@ -2798,7 +2808,7 @@ function showCounters(port) {
                 if (nz.checked && r[1] === 0n) return;
                 var octets = MIB_OCTETS.has(r[0]);
                 rowsBody.appendChild(h("tr", null, [h("td", {
-                    text: r[0]
+                    html: esc(r[0]).replace(/\d+-\d+/g, '<span class="nowrap">$&</span>')
                 }), h("td", {
                     class: "mono",
                     text: octets ? r[1].toString() : formatPacketCount(r[1]),
@@ -5458,13 +5468,11 @@ $("fwfile").addEventListener("change", function() {
     fwBuf = null;
     fwOther = false;
     $("fwup").disabled = true;
+    $("fwname").textContent = f ? f.name : "";
     $("fwinfo").textContent = "";
     if (!f) return;
     var info = $("fwinfo");
-    info.textContent = t("fw_checking", {
-        f: f.name,
-        n: f.size
-    });
+    info.textContent = t("fw_checking", {n: f.size});
     f.arrayBuffer().then(function(buf) {
         if ($("fwfile").files[0] !== f) return;
         var u = new Uint8Array(buf),

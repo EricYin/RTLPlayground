@@ -42,7 +42,7 @@ a{color:var(--ac);text-decoration:none}
 }
 #brand{display:flex;align-items:center;gap:9px;padding:16px 16px 12px;font-weight:650;font-size:15px}
 #brand svg{flex:none;stroke:var(--ac)}
-#brand span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#brand span{min-width:0;overflow-wrap:anywhere}
 #navlist{list-style:none;padding:4px 8px;overflow-y:auto;flex:1}
 #navlist li{
   display:flex;align-items:center;gap:9px;padding:7px 10px;margin:1px 0;
@@ -59,7 +59,7 @@ a{color:var(--ac);text-decoration:none}
 }
 #burger{display:none;background:none;border:0;cursor:pointer;padding:4px}
 #ttitle{font-size:16px;font-weight:650;min-width:120px}
-#top-actions{display:flex;gap:inherit;margin-inline-start:auto}
+#top-actions{display:flex;flex-wrap:wrap;gap:inherit;margin-inline-start:auto}
 #dirty{
   display:none;font-size:12px;font-weight:600;color:var(--warn);
   background:transparent;border:1px solid var(--warn);border-radius:20px;padding:2px 10px;
@@ -67,13 +67,13 @@ a{color:var(--ac);text-decoration:none}
 #dirty.show{display:inline-block}
 #dirty:not(:disabled){cursor:pointer}
 #dirty:hover:not(:disabled){background:var(--sel);text-decoration:underline}
-select.ctl,button.ctl{
+.ctl{
   background:var(--panel2);border:1px solid var(--ctl-bd);border-radius:7px;
   padding:5px 9px;min-height:var(--control-height);cursor:pointer;font-size:13px;white-space:nowrap;
 }
 button.pri{background:var(--ac);color:var(--acfg);border-color:transparent;font-weight:600}
-button.pri:hover,button.ctl:hover{filter:brightness(1.07)}
-button:disabled,.in:disabled{opacity:.45;cursor:default;filter:none}
+button.pri:hover,.ctl:hover{filter:brightness(1.07)}
+button:disabled,.in:disabled,#fwchoose:has(:disabled){opacity:.45;cursor:default;filter:none}
 main{padding:18px 20px 40px;width:100%;overflow-y:auto;}
 section.tab{display:none;min-width:0}
 section.tab.act{display:block}
@@ -82,11 +82,13 @@ section.tab.act{display:block}
   box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px;container-type:inline-size;
 }
 .card,.stack{display:flex;flex-direction:column;gap:var(--card-gap);min-width:0}
-:where(.card,.stack)>:is(button.ctl,input[type=file],select.in){align-self:flex-start}
+:where(.card,.stack)>:is(button.ctl,select.in){align-self:flex-start}
 :where(.card,.stack)>:is(p,div,span):empty{display:none}
-.card h2{font-size:14px;font-weight:650;color:var(--fg)}
+.card h2{font-size:14px;font-weight:650;color:var(--fg);text-wrap:balance}
 .card h3{font-size:14px;font-weight:600}
-.card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);margin-left:8px}
+.card h2:has(.hint){display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);overflow-wrap:anywhere}
+.nowrap{white-space:nowrap}
 fieldset.stack{border:0;padding:0}
 fieldset.stack>legend{margin-bottom:var(--card-gap);padding:0;font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -94,14 +96,18 @@ section.tab.act.grid2{display:grid}
 .grid2>.card{margin-bottom:0}
 #lagwrap{margin-bottom:16px}
 #lagwrap>fieldset{margin-inline:0}
-.sysinfo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--bd)}
+.sysinfo{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--bd)}
 .sysinfo>div{
-  display:grid;grid-template-columns:minmax(6em,1fr) minmax(0,2fr);align-items:center;
+  display:grid;grid-template-columns:minmax(10.5ch,1fr) minmax(0,2fr);align-items:center;
   gap:12px;padding:7px 12px;overflow-wrap:anywhere;
 }
 .sysinfo>div:not(:last-child){border-bottom:1px solid var(--bd)}
 .sysinfo>div:hover{background:var(--sel)}
-@media (min-width:571px){
+@container (max-width:30.5ch){
+  .sysinfo>div{grid-template-columns:minmax(0,1fr);gap:2px}
+}
+@container (min-width:62ch){
+  .sysinfo{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sysinfo>div:nth-child(odd):nth-last-child(2){border-bottom:0}
   .sysinfo>div:nth-child(odd):hover+div,
   .sysinfo>div:nth-child(odd):has(+div:hover){background:var(--sel)}
@@ -150,8 +156,8 @@ section.tab.act.grid2{display:grid}
 }
 .mirror-ports{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .mirror-port{display:grid;gap:6px;min-width:0;border:1px solid var(--bd);border-radius:7px;padding:8px}
-.mirror-port .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.mirror-port .seg button{padding:4px 2px;overflow-wrap:anywhere}
+.mirror-port .seg{display:grid;grid-template-columns:repeat(3,1fr) minmax(max-content,1fr)}
+.mirror-port .seg button{padding:4px 2px;white-space:nowrap}
 @media (max-width:1000px){
   .mirror-ports{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -159,12 +165,11 @@ section.tab.act.grid2{display:grid}
   .grid2{grid-template-columns:1fr}
 }
 @media (max-width:570px){
-  .sysinfo{grid-template-columns:1fr}
   .mirror-ports{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 table.t{width:100%;min-width:var(--table-min-width,0);table-layout:fixed;border-collapse:collapse;font-size:13px;text-align:left}
 table.t th{
-  text-align:left;font-weight:600;color:var(--fg2);font-size:12px;
+  text-align:left;font-weight:600;color:var(--fg2);font-size:12px;text-wrap:balance;
   padding:6px 8px;
 }
 table.t th[data-sort]{cursor:pointer;user-select:none}
@@ -198,25 +203,31 @@ table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-num
 #mc-groups thead{position:sticky;top:0;background:var(--panel)}
 #mc-groups,#mc-activity{table-layout:auto}
 :is(#mc-groups,#mc-activity) :is(th,td){overflow-wrap:normal}
+#mc-activity th:first-child{white-space:nowrap}
 @container (max-width:24rem){
   :is(#mc-groups,#mc-activity) :is(th,td){padding-inline:3px}
-  :is(#mc-groups,#mc-activity) th{text-wrap:balance}
 }
-#traffic,#sctable{--table-min-width:42rem}
-#l2table{--table-min-width:52rem}
+/* Keep equal columns wide enough for labels and values at the table's font size. */
+#traffic,#vtable{--table-min-width:104ch}
+#etable,#stpcnt{--table-min-width:76ch}
+#stpstat{--table-min-width:132ch}
+#sctable{--table-min-width:42rem}
+#l2table{--table-min-width:128ch}
 #l2-controls,#l2-learning-controls{column-gap:24px}
 #l2-learning-controls{margin-inline-start:auto;justify-content:flex-end}
 #l2aging{width:5.25rem}
 #l2aging::-webkit-inner-spin-button{opacity:1}
 #l2filter{width:11rem}
 #l2-static-table,#wol-hosts{--table-min-width:62.5rem}
-#vtable,#stpstat,#lacptbl{--table-min-width:38rem}
+#lacptbl{--table-min-width:98ch}
+#acl-counters{--table-min-width:42ch}
+#lacptbl td:last-child,#stpstat td:nth-child(4){font-family:ui-monospace,Consolas,monospace}
 #lacptbl tr>:last-child{text-align:right}
 #vedit{--table-min-width:calc(var(--vlan-columns,1) * 6.25rem)}
 #vedit :is(th,td){text-align:center}
 #isotbl{
   --ingress-width:6.5rem;
-  --table-min-width:calc(var(--ingress-width) + var(--isolation-destinations,1) * 2.75rem);
+  --table-min-width:calc(var(--ingress-width) + var(--isolation-destinations,1) * 5.5ch);
 }
 #iso-from{width:var(--ingress-width)}
 #isotbl :is(th,td){text-align:center;white-space:nowrap}
@@ -252,7 +263,10 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
 .row>.lb,.toggle>.lb{color:var(--fg2);font-size:13px;overflow-wrap:anywhere}
 .row>:not(.lb){min-width:0;max-width:100%}
 .toggle{display:flex;align-items:center;gap:var(--card-gap)}
-@container (max-width:19rem){
+@container (max-width:42ch){
+  #sy-network-card .row{--row-columns:minmax(0,1fr)}
+}
+@container (max-width:32ch){
   .row{--row-columns:minmax(0,1fr)}
 }
 @media (max-width:570px){
@@ -287,7 +301,7 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
   background:var(--panel2);box-shadow:inset 0 0 0 1px var(--ctl-bd);
 }
 :root[data-theme="dark"] .switch input:disabled+i::before{background:var(--fg2)}
-#port-strip{position:relative;isolation:isolate;flex:1;min-width:0}
+#port-strip{position:relative;isolation:isolate;flex:1;min-width:5rem}
 #strip{display:flex;gap:6px;overflow-x:auto}
 #dino-track{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #port-dino{position:absolute;top:0;left:0;width:44px;height:43px;z-index:2}
@@ -334,7 +348,9 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
 }
 :root[data-theme="dark"] .port.dis{color:var(--fg2);border-color:var(--ctl-bd)}
 .badge{display:inline-block;white-space:nowrap;font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--panel2);color:var(--fg2)}
-table.t .badge{max-width:100%;white-space:normal}
+table.t .badge{max-width:100%;text-align:center;white-space:normal;word-break:keep-all}
+:is(#ptip,#mbody,.sfp-table) td{text-wrap:balance;word-break:keep-all}
+.detail-part{display:inline-block;max-width:100%}
 .badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--ctl-bd);border-radius:7px;overflow:hidden}
 .seg button{
@@ -344,7 +360,7 @@ table.t .badge{max-width:100%;white-space:normal}
 .seg button:last-child{border-right:0}
 .seg button.on{background:var(--ac);color:var(--acfg)}
 .seg button:focus-visible{outline-color:currentColor;outline-offset:-2px}
-#toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:calc(100% - 32px);overflow-wrap:anywhere}
 .toast{
   background:var(--panel);border:1px solid var(--bd);border-left:4px solid var(--ac);
   border-radius:8px;padding:9px 14px;box-shadow:var(--shadow);font-size:13px;max-width:340px;
@@ -386,15 +402,14 @@ textarea.cfg{
 .small{font-size:12px}
 .dangerzone{border-color:color-mix(in srgb,var(--bad) 40%,var(--bd))}
 button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
-:root[data-theme="dark"] :is(button,.in):disabled{
+:root[data-theme="dark"] :is(button:disabled,.in:disabled,#fwchoose:has(:disabled)){
   opacity:1;background:var(--panel2);color:var(--fg2);border-color:var(--bd);
 }
-:root[data-theme="dark"] input[type=file]::file-selector-button{
-  font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--ctl-bd);
-  border-radius:7px;padding:5px 9px;min-height:var(--control-height);cursor:pointer;
-}
-:root[data-theme="dark"] input[type=file]:disabled{color:var(--fg2)}
-:root[data-theme="dark"] input[type=file]:disabled::file-selector-button{border-color:var(--bd);cursor:default}
+#fwchoose{position:relative}
+#fwchoose:has(:focus-visible){outline:2px solid var(--ac);outline-offset:2px}
+#fwfile{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit}
+#fwname{flex:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#fwinfo,#fwstat{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
 @media (max-width:820px){
   #nav{position:fixed;left:-210px;transition:left .18s;z-index:30;box-shadow:var(--shadow)}
   #nav.open{left:0;z-index: 1001;}
@@ -403,12 +418,12 @@ button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
   #burger{display:block;position:fixed;top:8px;left:10px;z-index:1002;background:var(--panel);border:0;border-radius:4px;cursor:pointer;padding:4px;}
   #brand{padding-left:46px}
   main{padding:14px 12px 40px}
-  #top{padding:8px 46px 8px 46px;gap:7px}
-  #ttitle{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #top{padding:8px 12px 8px 46px;gap:7px}
+  #ttitle{font-size:14px}
   #dirty{padding:2px 7px}
 }
 @media (max-width:720px){
-  #ttitle{flex:1;min-width:0}
+  #ttitle{flex:1 0 max-content;min-width:0}
   #port-strip{order:3;flex-basis:100%}
 }
 .sfp-table{--table-min-width:calc(10rem * (1 + var(--sfp-slots,1)))}
@@ -426,6 +441,12 @@ button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
 .acl-error{color:var(--bad);white-space:pre-wrap}
 #stpcntd[open]>summary{margin-bottom:var(--card-gap)}
 #cable-results thead th:first-child{width:20%}
+@media (max-width:360px){
+  .card{padding-inline:10px}
+  #mback{padding-inline:8px}
+  #mbody{padding-inline:10px}
+  #mbody table.t :is(th,td){padding-inline:4px}
+}
 [hidden]{display:none!important}
 </style>
 <script>
@@ -745,7 +766,7 @@ applyTheme();
     </section>
 
     <section class="tab" id="tab-bw">
-      <div class="card"><h2><span data-i18n="bw_title">Bandwidth limits</span> <span class="hint" data-i18n="bw_h">Mbit/s, 0.016-10000</span></h2>
+      <div class="card"><h2><span data-i18n="bw_title">Bandwidth limits</span> <span class="hint nowrap" data-i18n="bw_h">Mbit/s, 0.016-10000</span></h2>
         <div class="scrollx"><table class="t with-actions" id="btable" data-fit-selects>
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="bw_in">Ingress limit</th><th>Mbit/s</th><th data-i18n="bw_exceed">When exceeded</th><th data-i18n="bw_out">Egress limit</th><th>Mbit/s</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
@@ -924,7 +945,7 @@ applyTheme();
       </div>
       <div class="grid2 system-editors">
         <div class="card"><h2><span data-i18n="sy_startup">Startup configuration</span>
-          <span class="hint"><span id="cfgbytes"></span>, <span data-i18n="sy_replayed">replayed on every boot, with unknown lines highlighted before writing</span></span></h2>
+          <span class="hint"><span id="cfgbytes" class="nowrap"></span>, <span data-i18n="sy_replayed">replayed on every boot, with unknown lines highlighted before writing</span></span></h2>
           <textarea class="cfg" id="cfgedit" spellcheck="false"></textarea>
           <div class="actions" id="cfg-actions">
             <div class="actions">
@@ -948,7 +969,11 @@ applyTheme();
       </div>
       <div class="card" id="firmware-update"><h2 data-i18n="fw_title">Firmware update</h2>
         <p class="small mut" data-i18n="fw_intro">Upload an RTLPlayground image (512 KiB .bin). The image is staged to flash and CRC-checked; on success the switch reboots itself, re-verifies the image and applies it. The startup configuration is preserved.</p>
-        <input type="file" id="fwfile" accept=".bin" style="max-width:100%" disabled>
+        <div class="actions">
+          <label class="ctl" id="fwchoose"><span data-i18n="fw_choose">Choose file</span>
+            <input type="file" id="fwfile" accept=".bin" aria-describedby="fwname" disabled></label>
+          <span id="fwname"></span>
+        </div>
         <div id="fwinfo" class="small"></div>
         <div class="actions">
           <button class="ctl pri" id="fwup" disabled data-i18n="fw_upload">Upload</button>
