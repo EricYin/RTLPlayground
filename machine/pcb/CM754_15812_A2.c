@@ -20,9 +20,9 @@ __code const struct machine machine = {
 			LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
 			0, 0,
 		},
-		{
-			LEDS_10G | LEDS_LINK | LEDS_ACT,
+		{ /* SFP LED0 is yellow, LED1 is green. */
 			LEDS_2G5 | LEDS_1G | LEDS_100M | LEDS_LINK | LEDS_ACT,
+			LEDS_10G | LEDS_LINK | LEDS_ACT,
 			0, 0,
 		},
 	},
