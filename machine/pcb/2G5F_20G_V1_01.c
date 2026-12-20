@@ -17,13 +17,11 @@ __code const struct machine machine = {
 	.flash_sio = 1,
 	.high_leds = { .mux = 0, .enable = 0 },
 	.port_led_set = { 0, 0, 0, 0, 0, 0, 0, 0, 1 },
-	.led_sets = { 
-		{ /* RJ45: Blue LED */
-			LEDS_2G5 | LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
-			/* White LED */
-			LEDS_2G5 | LEDS_LINK,
-			0,
-			0
+	.led_sets = {
+		{ /* RJ45 LED0 is blue, LED1 is white. */
+			LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
+			LEDS_2G5 | LEDS_LINK | LEDS_ACT,
+			0, 0,
 		},
 		{ /* SFP PORT: SINGLE Blue LED */
 			LEDS_10G | LEDS_2G5 | LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
