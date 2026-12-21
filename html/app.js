@@ -298,6 +298,10 @@ var LANG = {
         v_nomember: "Select at least one member port (or delete the VLAN instead)",
         v_members_unavailable: "Could not read VLAN membership. Reload the VLAN page and try again.",
         v_mgmt_q: "Set VLAN {n} as management VLAN?",
+        v_path_q: "Change access to the management VLAN?",
+        v_path_d: "Changing these ports or their PVID may disconnect this page. Check how you will reconnect before continuing.",
+        v_timeout: "The switch did not respond. Check the management connection and reload the VLAN page.",
+        v_lag: "Use the same VLAN mode for all ports in an aggregation group.",
         v_vid_dup: "VLAN ID already exists",
         v_mgmt_d: "Management moves to the selected VLAN. Use the serial console if you lose access.",
         v_mgmt_tt: "Move management to another VLAN before deleting this one.",
@@ -824,6 +828,10 @@ var LANG = {
         v_members_unavailable: "未能读取 VLAN 成员，请重新进入 VLAN 页面后重试。",
         v_vid_dup: "该 VLAN ID 已存在",
         v_mgmt_q: "将 VLAN {n} 设为管理 VLAN?",
+        v_path_q: "更改管理 VLAN 的接入方式？",
+        v_path_d: "修改这些端口的成员关系或 PVID 可能导致管理连接中断。请先确认更改后仍能访问交换机。",
+        v_timeout: "交换机未响应，请检查管理连接并重新打开 VLAN 页面。",
+        v_lag: "同一聚合组的端口应选择相同的 VLAN 模式。",
         v_mgmt_d: "管理接口将切换到所选 VLAN。若失去连接，请通过串口控制台恢复。",
         v_mgmt_tt: "删除前，先将管理接口移到其他 VLAN。",
         l2_static_title: "静态 MAC 地址表",
@@ -1403,9 +1411,11 @@ function postCmd(cmd, quiet) {
         method: "POST",
         body: cmd
     }).then(function(r) {
-        if (!r.ok) throw new Error(redactSecrets((r.body || "").split("\n")[0]) || t("t_rejected", {
-            c: redactSecrets(cmd)
-        }));
+        if (!r.ok) {
+            var lines = r.body.split("\n");
+            var reason = lines.find(line => line.startsWith("Error: ")) || lines[0];
+            throw new Error(redactSecrets(reason) || t("t_rejected", {c: redactSecrets(cmd)}));
+        }
         if (configLog(cmd)) setDirty(true);
         if (!quiet) toast(t("t_applied", {
             c: redactSecrets(cmd)
@@ -2862,7 +2872,7 @@ function rangeStr(list) {
     return parts.join(", ");
 }
 
-var vlanEntries = new Map(), vlanSelected, vlanManagement;
+var vlanEntries = new Map(), vlanSelected, vlanManagement, vlanLags;
 
 function vlanRename(entry) {
     var input = h("input", {
@@ -2904,9 +2914,8 @@ function vlanRow(entry) {
     }));
     tr.insertCell().textContent = entry.name || "";
     var d = entry.members;
-    var values = d ? [d.tagged_members.concat(d.untagged_members), d.tagged_members, d.untagged_members, d.pvid] : [];
-    for (var i = 0; i < 4; i++)
-        tr.insertCell().textContent = d ? rangeStr(values[i].sort()) : "?";
+    for (var ports of [d.tagged_members.concat(d.untagged_members), d.tagged_members, d.untagged_members, d.pvid])
+        tr.insertCell().textContent = rangeStr(ports.sort());
     var actions = h("span", {class: "actions"});
     var cell = tr.insertCell();
     cell.onclick = function(e) { e.stopPropagation(); };
@@ -2934,6 +2943,10 @@ async function vlanUpdate(command, select = vlanSelected?.id) {
     if (tab.inert) return;
     tab.inert = true;
     $("vapply").disabled = $("vlan_add").disabled = true;
+    vlanSelect(null);
+    vlanEntries.clear();
+    $("vtable").tBodies[0].replaceChildren();
+    $("vempty").hidden = true;
     try {
         if (command) {
             closeModal();
@@ -2942,28 +2955,29 @@ async function vlanUpdate(command, select = vlanSelected?.id) {
                 toast(t("t_cmds", {n: command.split("\n").length}), "ok");
             } catch (error) {
                 // Earlier commands in a batch may already have taken effect.
-                reportCmdError(error);
+                if (error.name === "AbortError") toast(t("v_timeout"), "err");
+                else reportCmdError(error);
+                if (!S.dirty && await readPendingChanges()) setDirty(true);
             }
         }
-        vlanSelect(null);
-        vlanEntries.clear();
-        $("vtable").tBodies[0].replaceChildren();
-        $("vempty").hidden = true;
         var list = await getVlans();
-        vlanManagement = list.mgmt;
-        $("vempty").hidden = !!list.vlan.length;
+        vlanLags = (await getJSON("/lag.json")).lags;
         for (var entry of list.vlan) {
             if (curTab !== "vlan") return;
-            entry.members = await getJSON("/vlan.json?vid=" + entry.id).catch(function() { return null; });
-            vlanEntries.set(entry.id, entry);
-            vlanRow(entry);
+            entry.members = await getJSON("/vlan.json?vid=" + entry.id);
+            if (entry.members.name !== entry.name) throw new Error();
+        }
+        vlanManagement = list.mgmt;
+        $("vempty").hidden = !!list.vlan.length;
+        for (var item of list.vlan) {
+            vlanEntries.set(item.id, item);
+            vlanRow(item);
         }
         $("vlan_add").disabled = false;
-        if (list.vlan.some(function(v) { return !v.members; })) throw new Error();
         vlanSelect(vlanEntries.get(select) || list.vlan[0]);
         $("vapply").disabled = !vlanSelected;
     } catch (error) {
-        toast(t("v_members_unavailable"), "err");
+        toast(t(error.name === "AbortError" ? "v_timeout" : "v_members_unavailable"), "err");
     } finally {
         tab.inert = false;
     }
@@ -3052,33 +3066,49 @@ function vlanApply() {
         toast(t("v_nomember"), "err");
         return;
     }
-    var taggedPorts = new Set(tagged);
-    var untaggedPorts = new Set(untagged);
-    for (var entry of vlanEntries.values()) {
-        if (entry.id === vid) continue;
-        var previous = entry.members.untagged_members;
-        var remaining = previous.filter(function(port) { return !untagged.includes(port); });
-        var rowTagged = entry.members.tagged_members;
-        remaining.forEach(function(port) { untaggedPorts.add(port); });
-        rowTagged.forEach(function(port) { taggedPorts.add(port); });
-        if (remaining.length !== previous.length)
-            cmds.push(vlan2str(entry.id, entry.name, rowTagged, remaining));
-    }
     var current = vlanSelected.members;
-    if (tagged.join() !== current.tagged_members.join() || untagged.join() !== current.untagged_members.join())
+    var moved = untagged.filter(port => !current.untagged_members.includes(port));
+    var management = vlanEntries.get(vlanManagement)?.members;
+    var affected = !vlanManagement || vid === vlanManagement;
+    var changed = tagged.join() !== current.tagged_members.join() ||
+        untagged.join() !== current.untagged_members.join();
+    if (changed) {
+        for (var lag of vlanLags) {
+            if (lag.members.some(port => segVal(port) !== segVal(lag.members[0]))) {
+                toast(t("v_lag"), "err");
+                return;
+            }
+        }
+        // Establish the new membership before removing the old untagged path.
         cmds.push(vlan2str(vid, vlanSelected.name, tagged, untagged));
-    for (const port of taggedPorts)
-        if (!untaggedPorts.has(port) && (tagged.includes(port) || current.untagged_members.includes(port)))
+    }
+    for (var entry of vlanEntries.values()) {
+        if (!moved.length) break;
+        if (entry === vlanSelected) continue;
+        var row = entry.members;
+        var remaining = row.untagged_members.filter(port => !moved.includes(port));
+        if (remaining.length !== row.untagged_members.length) {
+            cmds.push(vlan2str(entry.id, entry.name, row.tagged_members, remaining));
+            if (row === management) affected = true;
+        }
+    }
+    for (var port of current.pvid) {
+        if (!untagged.includes(port) && (current.untagged_members.includes(port) ||
+            (current.tagged_members.includes(port) && !tagged.includes(port))))
             cmds.push("pvid " + port + " 0");
-    for (const port of untagged)
-        if (!current.pvid.includes(port)) cmds.push("pvid " + port + " " + vid);
-    // Change management last, as this can move the switch to another VLAN.
-    if ($("vmgmtpromote").checked && vid !== vlanManagement) {
-        cmds.push("vlan " + vid + " mgmt");
-        confirmModal(t("v_mgmt_q", {n: vid}), t("v_mgmt_d"), function() {
-            vlanUpdate(cmds.join("\n"), vid);
-        });
-    } else if (cmds.length) vlanUpdate(cmds.join("\n"));
+    }
+    for (var port of moved) {
+        if (current.pvid.includes(port)) continue;
+        cmds.push("pvid " + port + " " + vid);
+        if (management?.pvid.includes(port)) affected = true;
+    }
+    var promote = $("vmgmtpromote").checked && vid !== vlanManagement;
+    if (promote) cmds.push("vlan " + vid + " mgmt");
+    if (!cmds.length) return;
+    var apply = () => vlanUpdate(cmds.join("\n"), vid);
+    if (promote) confirmModal(t("v_mgmt_q", {n: vid}), t("v_mgmt_d"), apply);
+    else if (affected) confirmModal(t("v_path_q"), t("v_path_d"), apply);
+    else apply();
 }
 $("vapply").addEventListener("click", vlanApply);
 $("vlan_add").addEventListener("click", function() {
@@ -5252,12 +5282,15 @@ function mergeConf(base, texts) {
     var dhcpd = conf.filter(function(c) { return /^dhcpd (pool|settings|on|off)\b/.test(c); });
     dhcpd = dhcpd.filter(function(c) { return !/^dhcpd (on|off)$/.test(c); })
         .concat(dhcpd.filter(function(c) { return /^dhcpd (on|off)$/.test(c); }));
+    // An overwritten PVID or management command can precede its new VLAN.
+    var vlanUser = /^(pvid |vlan \d+ mgmt$)/;
+    var vlanUsers = conf.filter(c => vlanUser.test(c));
     var igmpRouters = conf.filter(function(c) { return /^igmp router /.test(c); });
     return conf.filter(function(c) {
-        return !/^(dhcpd (pool|settings|on|off)\b|igmp router )/.test(c);
+        return !vlanUser.test(c) && !/^(dhcpd (pool|settings|on|off)\b|igmp router )/.test(c);
     }).map(function(c) {
         return /^acl \d{1,2} /.test(c) ? rules[k++] : c
-    }).concat(igmpRouters, dhcpd);
+    }).concat(vlanUsers, igmpRouters, dhcpd);
 }
 
 function writeConfig(txt, title, savedLog, reboot) {

@@ -77,10 +77,8 @@ l2_entries = [
 state = {
     "port_leds": True,
     "lldp_enabled": False,
-    "vlans": {
-        1: {"active": True, "name": "", "untagged":[3,4,5,6,7,8], "tagged":[], "pvid":[3,4,5,6,7,8]},
-        64: {"active": True, "name": "sixtyFour", "untagged": [1], "tagged": [2], "pvid":[1]}
-    },
+    "vlans": {},
+    "pvid": {},
     "cmd_history": [],
     "reboot_schedule": (0, 0),
     "mgmt_vlan": 1,
@@ -211,6 +209,12 @@ class Handler(SimpleHTTPRequestHandler):
         if path in self.api_handlers(None).keys():
             if self._protected():
                 return
+            if path == "/vlan.json":
+                match = re.fullmatch(r"vid=([0-9]+)", parsed.query)
+                if not match or not 1 <= int(match[1]) <= VLAN_MAX_ID:
+                    return self._send(400)
+                if int(match[1]) not in state["vlans"]:
+                    return self._send(404)
             result = self._api_response(path, query)
             if isinstance(result, tuple):
                 body, content_type = result
@@ -410,51 +414,49 @@ class Handler(SimpleHTTPRequestHandler):
             "laghash": self._parse_laghash,
         }
 
-    def remove_vlan(self, id):
-        global state
-        if id in state["vlans"]:
-            del state["vlans"][id]
-
-    def newVlan(self, name):
-        return {"active":True, "name":name, "untagged":[], "tagged":[], "pvid":[]}
-
     def _parse_vlan(self, pieces):
-        global state
-        vid = int(pieces[1]);
-        startIndex=2
-        name=""
-        if len(pieces) > 2:
-            if pieces[2] == "d":
-                return self.remove_vlan(vid)
-            elif pieces[2] == "mgmt":
-                state["mgmt_vlan"] = vid
-                return
-            elif not re.match('^[0-9]+$', pieces[2]):
-                name = pieces[2]
-                startIndex=3
-
-        if not vid in state["vlans"]:
-            state["vlans"][vid] = self.newVlan(name)
-        else:
-            state["vlans"][vid]["name"] = name
-
-        state["vlans"][vid]["tagged"] = []
-        state["vlans"][vid]["untagged"] = []
-
-        for i in pieces[startIndex:]:
-            if i[-1] == "t":
-                state["vlans"][vid]["tagged"].append(machine_config["phys_to_log_port"][int(i[:-1])-1])
-            else:
-                state["vlans"][vid]["untagged"].append(machine_config["phys_to_log_port"][int(i)-1])
+        if len(pieces) < 2 or not pieces[1].isdecimal():
+            raise ValueError("Invalid VLAN ID")
+        vid = int(pieces[1])
+        vlans = state["vlans"]
+        args = pieces[2:]
+        if args == ["mgmt"] and (not vid or vid in vlans):
+            state["mgmt_vlan"] = vid
+            return
+        if not 1 <= vid <= VLAN_MAX_ID:
+            raise ValueError("Invalid VLAN ID")
+        if args == ["d"]:
+            if vid == state["mgmt_vlan"]:
+                raise ValueError("Move management before deleting this VLAN")
+            vlans.pop(vid, None)
+            return
+        name = vlans.get(vid, {}).get("name", "")
+        if args and args[0] in ("mgmt", "d"):
+            raise ValueError("Invalid VLAN command")
+        if args and (args[0] == "-" or args[0][0].isalpha()):
+            name = args.pop(0)
+            if name == "-":
+                name = ""
+        tagged, untagged = [], []
+        for arg in args:
+            port = int(arg.removesuffix("t"))
+            if not 1 <= port <= PORTS or port in tagged or port in untagged:
+                raise ValueError("Invalid VLAN member")
+            (tagged if arg.endswith("t") else untagged).append(port)
+        vlans[vid] = dict(name=name, tagged_members=tagged, untagged_members=untagged)
 
     def _parse_pvid(self, pieces):
-        global state
-        port = int(pieces[1])
-        vid = int(pieces[2])
-        if(vid in state["vlans"]):
-            state["vlans"][vid]["pvid"].append(machine_config["phys_to_log_port"][port-1])
-        else :
-            state["vlans"][vid] = self.newVlan("")
+        port, vid = map(int, pieces[1:])
+        if not 1 <= port <= PORTS:
+            raise ValueError("Invalid port")
+        ports = next((g["members"] for g in state["lags"] if port in g["members"]), [port])
+        if vid:
+            vlan = state["vlans"].get(vid)
+            if not vlan:
+                raise ValueError("VLAN does not exist")
+            if not set(ports) <= set(vlan["tagged_members"] + vlan["untagged_members"]):
+                raise ValueError("PVID requires VLAN membership")
+        state["pvid"].update(dict.fromkeys(ports, vid))
 
     def _parse_lag(self, pieces):
         global state
@@ -810,44 +812,14 @@ class Handler(SimpleHTTPRequestHandler):
         return [f"0x{0x1234 + i:016x}" for i in range(N_COUNTERS)]
 
     def _api_vlanlist(self):
-        global state
-        vlan_list = []
-        for i in state["vlans"].keys():
-            if i in state["vlans"] and state["vlans"][i]["active"]:
-                if(i == 0):
-                    continue
-                vlan_list.append({
-                    "id": i,
-                    "name": state["vlans"][i]["name"],
-                })
-        return {"mgmt": state["mgmt_vlan"], "vlan": vlan_list}
+        return {"mgmt": state["mgmt_vlan"], "vlan": [
+            {"id": vid, "name": vlan["name"]} for vid, vlan in sorted(state["vlans"].items())
+        ]}
 
-    def _api_vlan(self,query):
-        global state
-        vlan_id = self._int_param(query, "vid")
-
-        vlan = state["vlans"].get(vlan_id)
-        if vlan and vlan["active"]:
-            return {
-                "name": vlan["name"],
-                "members": self.vlanMembers(vlan),
-                "tagged_members": vlan["tagged"],
-                "untagged_members": vlan["untagged"],
-                "pvid": vlan["pvid"]
-            }
-        return {}
-
-    def vlanMembers(self, vlan):
-        member_mask = 0
-        for port in vlan["tagged"] + vlan["untagged"]:
-            member_mask |= 1 << port
-
-        untagged_mask = 0
-        for port in vlan["untagged"]:
-            untagged_mask |= 1 << port
-
-        members = member_mask | (untagged_mask << 10)
-        return f"0x{members:08x}"
+    def _api_vlan(self, query):
+        vid = int(query["vid"][0])
+        return {**state["vlans"][vid],
+                "pvid": [p for p, current in state["pvid"].items() if current == vid]}
 
     def _api_l2(self,query):
         idx = self._int_param(query, "idx")
@@ -916,7 +888,11 @@ def loadMachineConfig(selector):
     machine_config = machine_profile(selector)
     ports = machine_config["phys_to_log_port"]
     PORTS = len(ports)
-    state["vlans"][1].update(untagged=sorted(ports), pvid=sorted(ports))
+    panel = list(range(1, PORTS + 1))
+    state["vlans"] = {1: dict(name="", tagged_members=[], untagged_members=panel),
+                      64: dict(name="sixtyFour", tagged_members=panel[:2], untagged_members=[])}
+    state["pvid"] = dict.fromkeys(panel, 1)
+    state["mgmt_vlan"] = 1
     # The example aggregate uses ports 5 and 6, absent on smaller switches.
     pair = [5, 6] if PORTS >= 6 else []
     state["lags"][1].update(members=pair.copy(), active_members=pair[1:], valid=int(bool(pair)))
@@ -942,8 +918,7 @@ if __name__ == "__main__":
         VERBOSE = True
 
     try:
-        if args.machine != DEFAULT_MACHINE:
-            loadMachineConfig(args.machine)
+        loadMachineConfig(args.machine)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
