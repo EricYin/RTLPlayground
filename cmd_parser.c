@@ -942,6 +942,8 @@ err:
 	cmd_error("laghash <1-4> [smac|dmac|sip|dip|sport|dport]\n");
 }
 
+static __code const char * __code const sys_modes[] = { "off", "fast", "slow", "on" };
+
 static void parse_led(void)
 {
 	if (cmd_words_len == 1) {
@@ -953,7 +955,32 @@ static void parse_led(void)
 		port_leds_set(cmd_compare(2, "on"));
 		return;
 	}
-	cmd_error("led [ports on|off]\n");
+	// Temporary diagnostics only. Startup and reset own the normal mode.
+	if (save_cmd && cmd_compare(1, "debug")) {
+		if (cmd_words_len == 3) {
+			uint8_t mode;
+			if (cmd_compare(2, "normal"))
+				mode = SYS_LED_NORMAL;
+			else {
+				for (mode = 0; mode <= SYS_LED_ON; mode++)
+					if (cmd_compare(2, sys_modes[mode]))
+						break;
+				if (mode > SYS_LED_ON)
+					goto usage;
+			}
+			set_sys_led_state(mode);
+		} else if (cmd_words_len != 2)
+			goto usage;
+		print_string("sys ");
+		reg_read_m(RTL837X_REG_LED_MODE);
+		print_string(sys_modes[sfr_data[1] & 3]);
+		print_string(" normal ");
+		print_string(sys_modes[SYS_LED_NORMAL]);
+		write_char('\n');
+		return;
+	}
+usage:
+	cmd_error("led [ports on|off | debug [off|fast|slow|on|normal]]\n");
 }
 
 
@@ -2907,7 +2934,8 @@ void cmd_parser(void) __banked
 #ifdef TELNET_CONSOLE
 		    !cmd_compare(0, "telnet") &&
 #endif
-		    !(cmd_words_len == 1 && (cmd_compare(0, "led") || cmd_compare(0, "leds"))) &&
+		    !cmd_compare(0, "leds") &&
+		    !(cmd_compare(0, "led") && !cmd_compare(1, "ports")) &&
 		    !(cmd_words_len == 2 && (cmd_compare(0, "igmp") || cmd_compare(0, "mld")) &&
 		      (cmd_compare(1, "router") || cmd_compare(1, "status"))) &&
 		    !(cmd_words_len == 2 && cmd_compare(0, "igmp") && cmd_compare(1, "show")) &&

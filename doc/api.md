@@ -33,6 +33,19 @@ or `ports off`. Use `led ports on` or `led ports off` to control the
 copper and SFP indicators together. Enabling them restores the board's
 original port mask. SYS and PWR follow the board settings.
 
+### Panel diagnostics
+
+On the same endpoint, `led debug` reads the SYS output mode and the
+board default, for example `sys fast normal on`. Use `led debug off`,
+`led debug fast`, `led debug slow` or `led debug on` to test that output.
+Each command returns the readback of bits 17–16 of register `0x6520`.
+Use `led debug normal` to restore the board default after testing.
+Boot and reset handling can also change this mode.
+
+These commands are excluded from command history and startup configuration.
+The port mask and independent PWR wiring are unchanged. Use `leds` for a
+full register dump. Confirm visible behavior on the actual board.
+
 ## Factory reset
 
 Send an authenticated `POST /factory-reset` with an empty body. The switch

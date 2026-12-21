@@ -394,7 +394,7 @@ class Handler(SimpleHTTPRequestHandler):
                 missing.append(pieces[0])
                 continue
             result = handler(pieces)
-            if pieces != ["led"]:
+            if pieces != ["led"] and pieces[:2] != ["led", "debug"]:
                 state["cmd_history"].append(cmd.strip())
             if result is not None:
                 response.extend(result)
@@ -593,7 +593,14 @@ class Handler(SimpleHTTPRequestHandler):
         if len(pieces) == 3 and pieces[1] == "ports" and pieces[2] in ("on", "off"):
             state["port_leds"] = pieces[2] == "on"
             return b"OK"
-        raise ValueError("led [ports on|off]")
+        if pieces[:2] == ["led", "debug"]:
+            normal = "slow" if machine_config.get("separate_sys_led") else "on"
+            if len(pieces) == 3 and pieces[2] in ("off", "fast", "slow", "on", "normal"):
+                state["sys_led"] = normal if pieces[2] == "normal" else pieces[2]
+            elif len(pieces) != 2:
+                raise ValueError("led debug [off|fast|slow|on|normal]")
+            return f"sys {state.get('sys_led', normal)} normal {normal}".encode()
+        raise ValueError("led [ports on|off | debug [off|fast|slow|on|normal]]")
 
     def _parse_reboot(self, pieces):
         if pieces == ["reboot", "schedule"]:
@@ -886,6 +893,7 @@ class Handler(SimpleHTTPRequestHandler):
 def loadMachineConfig(selector):
     global machine_config, PORTS, tx_g, rx_g, tx_b, rx_b
     machine_config = machine_profile(selector)
+    state.pop("sys_led", None)
     ports = machine_config["phys_to_log_port"]
     PORTS = len(ports)
     panel = list(range(1, PORTS + 1))

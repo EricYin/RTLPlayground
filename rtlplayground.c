@@ -51,13 +51,6 @@
 #include "rtl837x_acl.h"
 #include "rtl837x_dhcp_snoop.h"
 
-// Only blink SYS when an independent power indicator remains lit.
-#ifdef SEPARATE_SYS_LED
-#define SYS_LED_NORMAL SYS_LED_SLOW
-#else
-#define SYS_LED_NORMAL SYS_LED_ON
-#endif
-
 #ifdef MACHINE_PROFILE_HEADER
 #include MACHINE_PROFILE_HEADER
 #endif

@@ -24,9 +24,16 @@
 #define SYS_LED_SLOW   2
 #define SYS_LED_ON     3
 
+// Only blink SYS when an independent power indicator remains lit.
+#ifdef SEPARATE_SYS_LED
+#define SYS_LED_NORMAL SYS_LED_SLOW
+#else
+#define SYS_LED_NORMAL SYS_LED_ON
+#endif
+
 #define RTL837X_REG_LED_MODE		0x6520
 // Defines the LED Mode for steering the Port LEDS and the System LED
-// BIT 17 set: LED solid on
+// Bits 17:16 select the SYS_LED_* mode.
 // Bytes 0/1 hold the LED mode, e.g. serial, RTL8231?
 // Blink rate is defined by setAsicRegBits(0x6520,0xe00000,rate);
 #define RTL837X_REG_LED_GLB_MUX_1	0x65E0
