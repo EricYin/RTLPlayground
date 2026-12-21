@@ -66,9 +66,9 @@ The code currently provides the following functions:
 ```
 void port_pvid_set(uint8_t port, __xdata uint16_t pvid) __banked;
 uint16_t port_pvid_get(uint8_t port) __banked;
-void vlan_create(void) __banked;   // reads from global vlan_settings
-int8_t vlan_get(register uint16_t vlan) __banked;  // returns data in sfr_data
-void vlan_delete(uint16_t vlan) __banked;
+bool vlan_create(void) __banked;   // reads from global vlan_settings
+int8_t vlan_get(uint16_t vlan) __banked;  // returns data in sfr_data
+bool vlan_delete(uint16_t vlan) __banked;
 
 ```
 
@@ -80,7 +80,8 @@ vlan <VLAN-ID> p[t]...
   behind a port defines the port as a tagged member.
 
 vlan <VLAN-ID> d
-  deletes the VLAN
+  deletes the VLAN. Move management to another VLAN before deleting the
+  active management VLAN.
 
 vlan show
   Dumps the current ingress vlan settings.
@@ -92,7 +93,9 @@ vlan <VLAN-ID> mgmt
   recovery requires serial console.
 
 pvid <port> <VLAN-ID>
-  assigns PVID to a port. ports are numbered as on the casing
+  Set the ingress PVID using the front-panel port number. Define the VLAN
+  and include the port and all its aggregation peers first. Use 0 to clear
+  the PVID. The command applies to the whole aggregation group.
 
 ingress [p]<t|u|a>...
   Allows ingress packages on port `p` only when `t`agged, `u`ntagged or `a`ny.

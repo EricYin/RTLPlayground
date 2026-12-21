@@ -358,56 +358,47 @@ void send_basic_info(void)
 	char_to_html('}');
 }
 
+static void table_unavailable(void)
+{
+	/* Replace any partial JSON, including a paged list already in progress. */
+	slen = strtox(outbuf, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
+			     "Content-Type: text/plain\r\n\r\nSwitch table timed out\n");
+}
+
 bool send_vlan(uint16_t vlan)
 {
-	if (vlan_get_configured(vlan) < 0)
+	if (!vlan || vlan >= 4095)
 		return true;
+	if (vlan_get_configured(vlan) < 0) {
+		table_unavailable();
+		return false;
+	}
+	if (!(sfr_data[0] & 0x02)) {
+		slen = strtox(outbuf, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n"
+				     "Content-Type: text/plain\r\n\r\nVLAN does not exist\n");
+		return false;
+	}
 
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	dbg_string("sending VLAN\n");
 	str_code_to_html("{" JSONQUOTE("untagged_members") ":[");
 
-	uint32_t m = ((uint32_t)sfr_data[0] << 24) |
-				((uint32_t)sfr_data[1] << 16) |
-				((uint32_t)sfr_data[2] <<  8) |
-				((uint32_t)sfr_data[3]);
-
-	uint16_t members = (uint16_t)(m & 0x3FF);
-	uint16_t untagged = (uint16_t)(((m >> 10) & 0x3FF) & members);
-
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
-		if(members & (1<<i)) {
-			if((untagged & (1<<i))) {
-				itoa_html(machine.log_to_phys_port[i]);
-				json_char_to_html(',');
-			}
-		}
-	}
-	if(outbuf[slen - 1] == ',') {
-		slen--;
-	}
+	__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
+	__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		if (members & untagged & PORT_BIT(i))
+			json_add_array_uint_item(machine.log_to_phys_port[i]);
 
 	str_code_to_html("]," JSONQUOTE("tagged_members") ":[");
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
-		if(members & (1<<i)) {
-			if(!(untagged & (1<<i))) {
-				itoa_html(machine.log_to_phys_port[i]);
-				json_char_to_html(',');
-			}
-		}
-	}
-	if(outbuf[slen - 1] == ','){
-		slen--;
-	}
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		if (members & ~untagged & PORT_BIT(i))
+			json_add_array_uint_item(machine.log_to_phys_port[i]);
 
 	str_code_to_html("]," JSONQUOTE("name") ":\"");
 	__xdata uint16_t n = vlan_name(vlan);
-	if (n== 0xffff) {
-		dbg_string("VLAN has no name\n");
-	} else {
-		while(vlan_names[n] && vlan_names[n] != ' ')
+	if (n != 0xffff)
+		while (vlan_names[n] && vlan_names[n] != ' ')
 			json_char_to_html(vlan_names[n++]);
-	}
 
 	str_code_to_html("\"," JSONQUOTE("pvid") ":[");
 	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
@@ -517,9 +508,10 @@ void send_l2(uint16_t idx)
 	dbg_short(idx);
 	__xdata uint8_t entries_left = L2_MAX_TRANSFER;
 
-	do {
-		reg_read_m(RTL837X_TBL_CTRL);
-	} while (sfr_data[3] & TBL_EXECUTE);
+	if (!port_table_ready()) {
+		table_unavailable();
+		return;
+	}
 
 	/* The L2 table in the ASIC can hold up to 4096 (0x1000) entries, which
 	 * are accessed using an index. The index is the hash of the MAC address
@@ -542,9 +534,10 @@ void send_l2(uint16_t idx)
 		uint8_t port = 0;
 		uint8_t lag;
 		port_l2_read_next(entry);
-		do {
-			reg_read_m(RTL837X_TBL_CTRL);
-		} while (sfr_data[3] & TBL_EXECUTE);
+		if (!port_table_ready()) {
+			table_unavailable();
+			return;
+		}
 
 		reg_read_m(RTL837x_L2_DATA_OUT_B);
 		__bit valid = (sfr_data[0] & 0x20) != 0;
@@ -617,15 +610,17 @@ void l2_delete(uint16_t idx)
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	dbg_string("L2 DELETE\n");
 	dbg_short(idx);
-	do {
-		reg_read(RTL837X_TBL_CTRL);
-	} while (SFR_DATA_0 & TBL_EXECUTE);
+	if (!port_table_ready()) {
+		table_unavailable();
+		return;
+	}
 	str_code_to_html("{\"result\":");
 	// First, search for the entry based on the index
 	port_l2_read_next(idx);
-	do {
-		reg_read(RTL837X_TBL_CTRL);
-	} while (SFR_DATA_0 & 0x1);
+	if (!port_table_ready()) {
+		table_unavailable();
+		return;
+	}
 	reg_read_m(RTL837x_TBL_DATA_0);
 	uint16_t found = ((uint16_t)(sfr_data[2] & 0x0f) << 8) | sfr_data[3];
 	reg_read_m(RTL837x_L2_DATA_OUT_C);
@@ -661,9 +656,10 @@ void l2_delete(uint16_t idx)
 			reg_write_m(RTL837x_TBL_DATA_0);
 
 			REG_WRITE(RTL837X_TBL_CTRL, idx >> 8, idx, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
-			do {
-				reg_read(RTL837X_TBL_CTRL);
-			} while (SFR_DATA_0 & TBL_EXECUTE);
+			if (!port_table_ready()) {
+				table_unavailable();
+				return;
+			}
 
 			char_to_html('1');
 		}
@@ -1317,7 +1313,10 @@ void send_vlanlist(uint16_t start)
 	str_code_to_html("," JSONQUOTE("vlan") ":[");
 
 	for (i = start; i < 4095; i++) {
-		vlan_get(i);
+		if (vlan_get(i) < 0) {
+			table_unavailable();
+			return;
+		}
 		if (!(sfr_data[0] & 0x02)) /* bit 1: VLAN table entry valid */
 			continue;
 

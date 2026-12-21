@@ -58,8 +58,7 @@ void wol_tick(void) __banked __reentrant
 		if (vlan == WOL_MANAGEMENT_VLAN)
 			vlan = management_vlan;
 		else if (vlan) {
-			vlan_get(vlan);
-			if (!(sfr_data[0] & 0x02))
+			if (vlan_get(vlan) || !(sfr_data[0] & 0x02))
 				continue;
 		}
 		host->last_day = day;

@@ -466,6 +466,12 @@ static void cmd_error(__code const char *msg)
 }
 
 
+static void table_timeout(void)
+{
+	cmd_error("Switch table timed out\n");
+	err_status = ERR_TABLE_TIMEOUT;
+}
+
 static void parse_secondary_ip(void)
 {
 	__xdata uip_ipaddr_t address;
@@ -533,11 +539,12 @@ void parse_mac_cmd(void)
 		return;
 	}
 
-	// Swap the static management entry over to the new address: remove the
-	// old one (still in uip_ethaddr) before overwriting it.
-	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true);
+	if (!port_l2_static_mgmt(mac_parse_result, management_vlan, false) ||
+	    !port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true)) {
+		table_timeout();
+		return;
+	}
 	memcpy(uip_ethaddr.addr, mac_parse_result, 6);
-	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);
 
 	print_string("MAC set to: ");
 	print_mac(uip_ethaddr.addr);
@@ -594,6 +601,17 @@ static uint16_t parse_router_ports(uint8_t first)
 	return ports;
 }
 
+static bool read_vlan(uint16_t vid)
+{
+	if (vlan_get_configured(vid) < 0)
+		table_timeout();
+	else if (!(sfr_data[0] & 0x02))
+		cmd_error("VLAN does not exist\n");
+	else
+		return true;
+	return false;
+}
+
 static void parse_igmp_router(void)
 {
 	static __xdata uint16_t vid, ports;
@@ -612,10 +630,8 @@ static void parse_igmp_router(void)
 	ports = parse_router_ports(3);
 	if (!ports)
 		goto invalid;
-	if (vlan_get(vid) || !(sfr_data[0] & 0x02)) {
-		cmd_error("VLAN does not exist\n");
+	if (!read_vlan(vid))
 		return;
-	}
 	if (!igmp_static_router_set(vid, ports))
 		cmd_error("Static IGMP router table is full\n");
 	return;
@@ -785,23 +801,13 @@ void parse_wol(void)
 
 	vlan = management_vlan;
 	if (cmd_words_len == 3) {
-		uint8_t digits = atoi_short(cmd_words_b[2]);
-
-		if (!digits || atoi_results_short > 4094 ||
-		    !cmd_is_space_or_nul(cmd_words_b[2] + digits)) {
+		if (!cmd_word_number(2, 4094)) {
 			cmd_error("VLAN must be 0..4094\n");
 			return;
 		}
 		vlan = atoi_results_short;
-		if (vlan) {
-			vlan_get(vlan);
-			if (!(sfr_data[0] & 0x02)) {
-				cmd_error("VLAN ");
-				print_short(vlan);
-				print_string(" does not exist\n");
-				return;
-			}
-		}
+		if (vlan && !read_vlan(vlan))
+			return;
 	}
 
 	print_string("Wake-on-LAN to ");
@@ -1029,120 +1035,169 @@ err:
 }
 
 
-void parse_vlan(void)
+static void parse_pvid(void)
 {
-	vlan_settings.vlan = 0;
+	__xdata uint16_t vid, members, ports;
+	__xdata uint8_t port, lag;
+
+	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]) ||
+	    !cmd_word_number(2, 4094)) {
+		cmd_error("pvid <port> <0-4094>\n");
+		return;
+	}
+	port = atoi_results_u8;
+	vid = atoi_results_short;
+	if (vid) {
+		if (!read_vlan(vid))
+			return;
+		members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
+		lag = port_lag_of(port);
+		ports = lag == PORT_LAG_NONE ? PORT_BIT(port) : port_lag_members_get(lag);
+		if ((members & ports) != ports) {
+			cmd_error("PVID requires VLAN membership\n");
+			return;
+		}
+	}
+	port_pvid_set(port, vid);
+}
+
+static void set_management_vlan(uint16_t vid)
+{
+	__xdata uint16_t previous = management_vlan;
+
+	if (previous == vid)
+		return;
+	if (dhcpd_conn) {
+		cmd_error(dhcpd_network_error);
+		return;
+	}
+	if (vid && !read_vlan(vid))
+		return;
+	/* Pin the destination before pruning the old path. Unrestricted
+	 * management and VLAN 1 use the same static entry. */
+	__bit move = (previous ? previous : 1) != (vid ? vid : 1);
+	if (move && !port_l2_static_mgmt(uip_ethaddr.addr, vid, false)) {
+		table_timeout();
+		return;
+	}
+	management_vlan = vid;
+	if (!vlan_mgmt_cpu_update(previous)) {
+		management_vlan = previous;
+		table_timeout();
+		return;
+	}
+	if (move && !port_l2_static_mgmt(uip_ethaddr.addr, previous, true))
+		table_timeout();
+	if (dhcp_state.state != DHCP_OFF)
+		dhcp_start();
+}
+
+/* Count the old entry as free, but keep it until the write completes. */
+static bool vlan_name_fits(uint16_t vid, __xdata uint8_t pos)
+{
+	__xdata uint16_t size = vlan_ptr + 4;
+	__xdata uint16_t old = vlan_name(vid);
+
+	if (old != 0xffff) {
+		size -= 4;
+		while (old < vlan_ptr && vlan_names[old++] != ' ')
+			size--;
+	}
+	while (!cmd_is_space_or_nul(pos++))
+		size++;
+	return size < VLAN_NAMES_SIZE;
+}
+
+static void parse_vlan(void)
+{
+	__xdata uint16_t vid;
+	__xdata uint8_t name = 0;
+	__xdata uint8_t word = 2;
+
+	if (cmd_words_len == 2 && cmd_compare(1, "show")) {
+		vlan_dump();
+		return;
+	}
+	if (cmd_words_len < 2 || !cmd_word_number(1, 4094))
+		goto err;
+	vid = atoi_results_short;
+	if (cmd_compare(2, "mgmt")) {
+		if (cmd_words_len != 3)
+			goto err;
+		set_management_vlan(vid);
+		return;
+	}
+	if (!vid)
+		goto err;
+	if (cmd_compare(2, "d")) {
+		if (cmd_words_len != 3)
+			goto err;
+		if (save_cmd && vid == management_vlan) {
+			cmd_error("Move management before deleting this VLAN\n");
+			return;
+		}
+		if (!vlan_delete(vid)) {
+			table_timeout();
+			return;
+		}
+		igmp_vlan_changed(vid);
+		igmp_static_router_set(vid, 0);
+		return;
+	}
+
+	__bit clear_name = cmd_compare(2, "-");
+	if (clear_name)
+		word++;
+	else if (cmd_words_len > 2 && isletter(cmd_buffer[cmd_words_b[2]])) {
+		name = cmd_words_b[word++];
+		if (!vlan_name_fits(vid, name)) {
+			cmd_error("VLAN name table full\n");
+			return;
+		}
+	}
+
+	vlan_settings.vlan = vid;
 	vlan_settings.members = 0;
 	vlan_settings.tagged = 0;
-
-	if (cmd_words_len < 2)
-		goto err;
-
-	// Parse the VLAN number
-	if (atoi_short(cmd_words_b[1]) != 0) {
-		if (atoi_results_short > 4094)
+	for (; word < cmd_words_len; word++) {
+		uint8_t idx = cmd_words_b[word];
+		uint8_t len = cmd_parse_port(idx);
+		if (!len)
 			goto err;
-		vlan_settings.vlan = atoi_results_short;
-
-		if (cmd_compare(2, "mgmt")) {
-			if (management_vlan == vlan_settings.vlan) {
-				print_string("Management VLAN unchanged\n");
-				return;
-			}
-			if (dhcpd_conn) {
-				cmd_error(dhcpd_network_error);
-				return;
-			}
-			__xdata uint16_t previous = management_vlan;
-			port_l2_static_mgmt(uip_ethaddr.addr, previous, true);
-			management_vlan = vlan_settings.vlan;
-			vlan_mgmt_cpu_update(previous);
-			port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);
-			if (dhcp_state.state != DHCP_OFF)
-				dhcp_start();
-			if (!vlan_settings.vlan) {
-				print_string("Management VLAN disabled\n");
-			} else {
-				print_string("Management VLAN set to "); print_short(management_vlan); write_char('\n');
-			}
-			return;
-		}
-
-		// Other commands vlan 0 is invalid
-		if (!vlan_settings.vlan)
+		idx += len;
+		uint16_t mask = PORT_BIT(atoi_results_u8);
+		if (vlan_settings.members & mask)
 			goto err;
-
-		if (cmd_words_len == 3 && cmd_compare(2, "d")) {
-			igmp_vlan_changed(vlan_settings.vlan);
-			vlan_delete(vlan_settings.vlan);
-			igmp_static_router_set(vlan_settings.vlan, 0);
-			return;
+		vlan_settings.members |= mask;
+		if (cmd_buffer[idx] == 't') {
+			vlan_settings.tagged |= mask;
+			idx++;
 		}
-
-		uint8_t w = 2;
-		uint8_t pos = cmd_words_b[w];
-		if (cmd_words_len > w && cmd_compare(w, "-")) {
-			vlan_name_remove(vlan_settings.vlan);
-			w++;
-		} else if (cmd_words_len > w && isletter(cmd_buffer[pos])) {
-			uint8_t i = 0;
-			while (!cmd_is_space_or_nul(pos + i))
-				i++;
-			if (vlan_ptr + i > (VLAN_NAMES_SIZE - 5)) {
-				print_string("VLAN name table full, name ignored\n");
-			} else {
-				vlan_name_remove(vlan_settings.vlan);
-				__xdata uint8_t *vlan_str = &vlan_names[vlan_ptr];
-				*vlan_str++ = hex[(vlan_settings.vlan >> 8) & 0xf];
-				*vlan_str++ = hex[(vlan_settings.vlan >> 4) & 0xf] ;
-				*vlan_str++ = hex[vlan_settings.vlan & 0xf];
-				while(!cmd_is_space_or_nul(pos)) {
-					uint8_t c = name_char(cmd_buffer[pos++]);
-					write_char(c);
-					*vlan_str++ = c;
-				}
-				*vlan_str++ = ' '; *vlan_str = NUL;
-				vlan_ptr = vlan_str - vlan_names;
-				print_string("<\n");
-			}
-			w++;
-		}
-
-		uint8_t ret;
-		uint8_t idx;
-		while (cmd_words_len > w) {
-			idx = cmd_words_b[w++];
-			ret = cmd_parse_port(idx);
-			if (ret == 0)
-				goto err;
-
-			idx += ret;
-			uint16_t pmask = ((uint16_t)1) << atoi_results_u8;
-			vlan_settings.members |= pmask;
-
-			if (cmd_buffer[idx] == 't') {
-				vlan_settings.tagged |= pmask;
-				idx++;
-			}
-
-			if (!cmd_is_space_or_nul(idx))
-				goto err;
-		}
-		vlan_create();
-		igmp_vlan_changed(vlan_settings.vlan);
-	} else if (cmd_compare(1, "show")) {
-		vlan_dump();
-	} else {
-		goto err;
+		if (!cmd_is_space_or_nul(idx))
+			goto err;
 	}
 
-	if (cmd_words_len >= 3 && isletter(cmd_buffer[cmd_words_b[2]])) {
-		print_string("vlan_ptr "); print_short(vlan_ptr); write_char(':');
-		write_char('>'); print_string_x(&vlan_names[0]); write_char('<'); write_char('\n');
+	if (!vlan_create()) {
+		table_timeout();
+		return;
 	}
+	if (name || clear_name)
+		vlan_name_remove(vid);
+	if (name) {
+		__xdata uint8_t *dst = &vlan_names[vlan_ptr];
+		*dst++ = hex[vid >> 8];
+		*dst++ = hex[(vid >> 4) & 15];
+		*dst++ = hex[vid & 15];
+		while (!cmd_is_space_or_nul(name))
+			*dst++ = name_char(cmd_buffer[name++]);
+		*dst++ = ' ';
+		*dst = NUL;
+		vlan_ptr = dst - vlan_names;
+	}
+	igmp_vlan_changed(vid);
 	return;
 err:
-	cmd_error("vlan (<vlan-id>|show) [port][t]...\n");
+	cmd_error("vlan show | vlan <vid> [mgmt|d|[name|-] [port[t]]...]\n");
 }
 
 
@@ -2721,12 +2776,7 @@ void cmd_parser(void) __banked
 			else
 				cmd_error("lacp (show | off); a group starts LACP with: lag <1-4> lacp <port>...\n");
 		} else if (cmd_compare(0, "pvid")) {
-			if (cmd_words_len == 3 && cmd_parse_port_separator(cmd_words_b[1]) != 0
-			    && atoi_short(cmd_words_b[2]) && atoi_results_short <= 4094)
-				port_pvid_set(atoi_results_u8, atoi_results_short);
-			else {
-				cmd_error("pvid <port> <0-4094>\n");
-			}
+			parse_pvid();
 		} else if (cmd_compare(0, "vlan")) {
 			parse_vlan();
 		} else if (cmd_compare(0, "isolate")) {
@@ -2971,6 +3021,10 @@ void execute_commands(__xdata uint8_t *p) __banked {
 				if (err_status != ERR_OK)
 					return;
 				cmd_parser();
+				/* Do not apply dependent PVID or management changes after failure. */
+				if (err_status == ERR_TABLE_TIMEOUT ||
+				    (err_status && (cmd_compare(0, "vlan") || cmd_compare(0, "pvid"))))
+					return;
 				if (failed == ERR_OK)
 					failed = err_status;
 			}

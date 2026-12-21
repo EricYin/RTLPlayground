@@ -436,6 +436,12 @@ for ports 1–8. Each entry includes `port`. A successful controller read adds
 | `macs` | Number of MAC addresses learned from this port
 
 ## vlan
+
+Use `/vlan.json?vid=<1-4094>`. A malformed ID returns HTTP 400. A missing
+VLAN returns 404. A table timeout returns 503 and discards partial results.
+A failed VLAN or PVID command stops the batch. Earlier commands may already
+have taken effect, so reload the table before retrying.
+
 ```json
 {
     "untagged_members":[1,2,3,4,5,8,9],
@@ -446,8 +452,8 @@ for ports 1–8. Each entry includes `port`. A successful controller read adds
 ```
 | Property | Description
 |----------|------------
-| `untagged_members` | Ports that will send participate in this VLAN by transmitting untagged frames
-| `tagged_members` | Ports that will send participate in this VLAN by transmitting and receiving tagged frames
+| `untagged_members` | Ports that transmit untagged frames
+| `tagged_members` | Ports that transmit tagged frames
 | `name` | The name of the VLAN
 | `pvid` | List of physical ports that have their Port VLAN ID set to this VLAN
 
@@ -480,6 +486,11 @@ Array of port settings
 | `rate` | The value of the limit
 
 ## vlanlist
+
+Start at `/vlanlist.json`. When a page contains `next`, request
+`/vlanlist.json?from=<next>` until the field is absent. A table timeout
+returns HTTP 503. Discard the incomplete list and restart the scan.
+
 ```json
 {
     "mgmt":1,"vlan":[

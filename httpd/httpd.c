@@ -649,13 +649,10 @@ static void run_cmd_body(__xdata uint8_t *body)
 	 * Only on success: a silent failure must not answer with "OK". */
 	if (err_status == ERR_OK && slen == hdr_len)
 		slen += strtox(outbuf + slen, "OK\n");
-	/* On a parse error keep what the parser printed, because that text
-	 * is the explanation, and only restate the status. "400 NO" is as
-	 * long as "200 OK", so the header does not have to be rebuilt. */
+	/* Keep the explanation and replace the same-length status in place. */
 	if (err_status != ERR_OK) {
-		outbuf[9] = '4';
-		outbuf[10] = '0';
-		outbuf[11] = '0';
+		outbuf[9] = err_status == ERR_TABLE_TIMEOUT ? '5' : '4';
+		outbuf[11] = err_status == ERR_TABLE_TIMEOUT ? '3' : '0';
 		outbuf[13] = 'N';
 		outbuf[14] = 'O';
 	}
@@ -1146,7 +1143,7 @@ newdata:
 				send_lldp();
 			} else if (is_word(q, "/stpcnt.json")) {
 				send_stp_counters();
-			} else if (is_word(q, "/vlanlist.json")) {
+			} else if (!strcmp(q, "/vlanlist.json")) {
 				if (!query_args || index_query(query_args, "from=", 1, 4094))
 					send_vlanlist(query_args ? short_parsed : 1);
 				else send_bad_request();

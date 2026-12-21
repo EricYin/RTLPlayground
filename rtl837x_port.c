@@ -63,12 +63,22 @@ static void vlan_remember_members(__xdata uint16_t vlan, __xdata uint16_t member
 		vlan_members_used[group] &= ~bit;
 }
 
-// Wait for the TABLE ready
-static void wait_table_ready(void)
+/* VLAN and L2 share one engine. Never start another transfer while busy. */
+bool port_table_ready(void) __banked
 {
-	do {
+	for (uint16_t polls = 0; polls < 1024; polls++) {
 		reg_read(RTL837X_TBL_CTRL);
-	} while (SFR_DATA_0 & TBL_EXECUTE);
+		if (!(SFR_DATA_0 & TBL_EXECUTE))
+			return true;
+	}
+	return false;
+}
+
+/* The caller has checked the engine and populated DATA_IN_A. */
+static bool vlan_write(uint16_t vid)
+{
+	REG_WRITE(RTL837X_TBL_CTRL, vid >> 8, vid, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
+	return port_table_ready();
 }
 
 void port_mirror_set(uint8_t port, __xdata uint16_t rx_pmask, __xdata uint16_t tx_pmask) __banked
@@ -179,15 +189,16 @@ uint16_t port_pvid_configured(uint8_t port) __banked
 	return port_pvid_get(port);
 }
 
-void vlan_delete(uint16_t vlan) __banked
+bool vlan_delete(uint16_t vlan) __banked
 {
-	if (!vlan || vlan >= 0xfff)
-		return;
-
+	if (!vlan || vlan >= 0xfff || !port_table_ready())
+		return false;
+	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0, 0, 0, 0);
+	if (!vlan_write(vlan))
+		return false;
 	vlan_remember_members(vlan, 0);
 	vlan_name_remove(vlan);
-	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0, 0, 0, 0);
-	REG_WRITE(RTL837X_TBL_CTRL, vlan >> 8, vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
+	return true;
 }
 
 
@@ -230,13 +241,11 @@ void vlan_name_remove(uint16_t vlan) __banked
  */
 int8_t vlan_get(uint16_t vlan) __banked
 {
-	if (vlan >= 0xfff) // VLAN 4095 is special
+	if (vlan >= 0xfff || !port_table_ready())
 		return -1;
-
 	REG_WRITE(RTL837X_TBL_CTRL, vlan >> 8, vlan, TBL_VLAN, TBL_EXECUTE);
-
-	wait_table_ready();
-
+	if (!port_table_ready())
+		return -1;
 	reg_read_m(RTL837x_L2_DATA_OUT_A);
 
 	return 0;
@@ -273,14 +282,16 @@ void port_dot1x_guest_set(uint16_t ports, uint16_t vid) __banked __reentrant
 	static __xdata uint8_t port;
 	static __xdata uint8_t used;
 	static __xdata uint8_t high;
+	static __xdata bool retry;
 
-	if (ports == guest_ports && (!ports || vid == guest_vid))
+	if (!retry && ports == guest_ports && (!ports || vid == guest_vid))
 		return;
 
 	/* Ingress-only authentication permits guest replies. Keep both directions
 	 * gated while changing VLAN membership and the guest port's PVID. */
 	port_guest_direction(guest_ports | ports, 0);
-	/* Outside the old and new guest VLANs, only changed ports can affect membership. */
+	/* Retry every configured entry after a partial update, even if the
+	 * requested guest set has since changed back. */
 	changed = guest_ports ^ ports;
 	for (group = 0; group < VLAN_BITMAP_SIZE; group++) {
 		used = vlan_members_used[group];
@@ -291,24 +302,23 @@ void port_dot1x_guest_set(uint16_t ports, uint16_t vid) __banked __reentrant
 			if (!(used & 1))
 				continue;
 			members = ((uint16_t)(high & 1) << 8) | vlan_members_low[vlan];
-			if (vlan == vid) {
-				if (vid == guest_vid || !(members & guest_ports))
+			if (!retry) {
+				if (vlan == vid) {
+					if (vid == guest_vid || !(members & guest_ports))
+						continue;
+				} else if (!(members & (vlan == guest_vid ? ports : changed)))
 					continue;
-				effective = members;
-			} else {
-				if (!(members & (vlan == guest_vid ? ports : changed)))
-					continue;
-				effective = members & ~ports;
 			}
+			effective = vlan == vid ? members : members & ~ports;
 			if (vlan_get(vlan) < 0)
-				continue;
+				goto stalled;
 			if (!(sfr_data[0] & 0x02))
 				continue;
 			sfr_data[2] = (sfr_data[2] & 0xfe) | (effective >> 8);
 			sfr_data[3] = effective;
 			reg_write_m(RTL837x_TBL_DATA_IN_A);
-			REG_WRITE(RTL837X_TBL_CTRL, vlan >> 8, vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
-			wait_table_ready();
+			if (!vlan_write(vlan))
+				goto stalled;
 		}
 	}
 	for (port = MACHINE_MIN_PORT, bit = 1u << MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++, bit <<= 1) {
@@ -323,6 +333,10 @@ void port_dot1x_guest_set(uint16_t ports, uint16_t vid) __banked __reentrant
 	guest_ports = ports;
 	guest_vid = ports ? vid : 0;
 	port_guest_direction(0, ports);
+	retry = false;
+	return;
+stalled:
+	retry = true;
 }
 
 
@@ -334,8 +348,10 @@ static bool vlan_cpu_required(uint16_t vlan)
 
 bool vlan_cpu_update(__xdata uint16_t vlan, __xdata bool join) __banked
 {
-	if (vlan_get(vlan) || !(sfr_data[0] & 0x02))
+	if (vlan_get(vlan))
 		return false;
+	if (!(sfr_data[0] & 0x02))
+		return !join; /* A scan skips empty slots. Explicit joins require a VLAN. */
 
 	join = join || vlan_cpu_required(vlan);
 	if (join == !!(sfr_data[2] & (PMASK_CPU >> 8)) && !(sfr_data[1] & 0x08))
@@ -348,21 +364,19 @@ bool vlan_cpu_update(__xdata uint16_t vlan, __xdata bool join) __banked
 	/* Traps and ACL copies can reach the CPU without VLAN membership. */
 	sfr_data[1] &= ~0x08;
 	reg_write_m(RTL837x_TBL_DATA_IN_A);
-	REG_WRITE(RTL837X_TBL_CTRL, vlan >> 8, vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
-	wait_table_ready();
-	return true;
+	return vlan_write(vlan);
 }
 
-
-void vlan_mgmt_cpu_update(uint16_t previous) __banked
+bool vlan_mgmt_cpu_update(uint16_t previous) __banked
 {
-	if (previous && management_vlan) {
-		vlan_cpu_update(management_vlan, true);
-		vlan_cpu_update(previous, false);
-	} else {
-		for (__xdata uint16_t vid = 1; vid < 0xfff; vid++)
-			vlan_cpu_update(vid, false);
-	}
+	if (previous && management_vlan)
+		return vlan_cpu_update(management_vlan, false) &&
+		       vlan_cpu_update(previous, false);
+
+	for (__xdata uint16_t vid = 1; vid < 0xfff; vid++)
+		if (!vlan_cpu_update(vid, false))
+			return false;
+	return true;
 }
 
 
@@ -387,14 +401,12 @@ __xdata uint16_t vlan_name(uint16_t vlan) __banked
  * The arguments are passed in global structure vlan_settings
  * A member that is not tagged, is untagged
  */
-void vlan_create(void) __banked
+bool vlan_create(void) __banked
 {
 	__xdata uint16_t effective;
 
-	if (!vlan_settings.vlan || vlan_settings.vlan >= 0xfff) {
-		print_string("\nInvalid VLAN: "); print_short(vlan_settings.vlan); write_char('\n');
-		return;
-	}
+	if (!vlan_settings.vlan || vlan_settings.vlan >= 0xfff || !port_table_ready())
+		return false;
 
 	/* Explicit copies to the CPU still need the original VID. */
 	vlan_settings.tagged |= PMASK_CPU;
@@ -404,28 +416,17 @@ void vlan_create(void) __banked
 		vlan_settings.members &= ~PMASK_CPU;
 
 	effective = vlan_settings.members & (MACHINE_PORT_MASK | PMASK_CPU);
-	vlan_remember_members(vlan_settings.vlan, effective);
 	if (vlan_settings.vlan != guest_vid)
 		effective &= ~guest_ports;
 
-	print_string("vlan: "); print_short(vlan_settings.vlan);
-	print_string(", members: "); print_short(vlan_settings.members);
-	print_string(", tagged: "); print_short(vlan_settings.tagged); write_char('\n');
-
-	uint16_t a = (~vlan_settings.members) ^ vlan_settings.tagged ^ vlan_settings.members;
-
-	// On RTL8372, port-bits 0-2 must be 0, although they are not members
-	if (!machine_detected.isRTL8373) {
-		a &= 0x1f8;
-		vlan_settings.tagged &= 0x3f8;
-	}
-
-	// Initialize VLAN table with VLAN 1
-	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0x02, (a >> 6) & 0x0f, (a << 2) | (effective >> 8), effective);
-	REG_WRITE(RTL837X_TBL_CTRL, vlan_settings.vlan >> 8, vlan_settings.vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
-
-	wait_table_ready();
-
+	// The CPU and absent RTL8372 ports must never be marked untagged.
+	uint16_t untagged = ~vlan_settings.tagged & (machine_detected.isRTL8373 ? 0x1ff : 0x1f8);
+	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0x02, untagged >> 6,
+		  (untagged << 2) | (effective >> 8), effective);
+	if (!vlan_write(vlan_settings.vlan))
+		return false;
+	vlan_remember_members(vlan_settings.vlan, vlan_settings.members & MACHINE_PORT_MASK);
+	return true;
 }
 
 
@@ -445,11 +446,11 @@ void vlan_setup(void) __banked
 
 	// Untag wired panel ports. The CPU is a separate, tagged member.
 	const uint32_t vlan1 = ((uint32_t)MACHINE_PORT_MASK << 10) | MACHINE_PORT_MASK | PMASK_CPU;
+	if (!port_table_ready())
+		return;
 	REG_SET(RTL837x_TBL_DATA_IN_A, vlan1);
-
-	REG_SET(RTL837X_TBL_CTRL, 0x00010303);
-
-	wait_table_ready();
+	if (!vlan_write(1))
+		return;
 
 	for (uint8_t i = MACHINE_MIN_PORT; i <= CPU_LOGICAL_PORT; i++) {
 #if MACHINE_MAX_PORT + 1 < CPU_LOGICAL_PORT
@@ -491,12 +492,9 @@ void vlan_setup(void) __banked
 	REG_SET(RTL837X_VLAN_L2_LRN_DIS_1, 0);
 
 	// Enable VLAN 1: user ports untagged, CPU MAC9 tagged (untag bit 19 clear)
-	vlan_remember_members(1, MACHINE_PORT_MASK);
-	REG_SET(RTL837x_TBL_DATA_IN_A, (0x02000000UL | vlan1));	// 02: Entry valid, 7...: membership
-
-	REG_SET(RTL837X_TBL_CTRL, 0x00010303);	// Write VLAN 1
-
-	wait_table_ready();
+	REG_SET(RTL837x_TBL_DATA_IN_A, (0x02000000UL | vlan1));
+	if (vlan_write(1))
+		vlan_remember_members(1, MACHINE_PORT_MASK);
 
 #ifdef DEBUG
 	print_string("\nvlan_setup, REG 0x6738: "); print_reg(0x6738);
@@ -548,7 +546,7 @@ uint8_t port_l2_forget(void) __banked
 }
 
 
-/* Start an indexed unicast walk. Callers keep their own table wait policy. */
+/* Start an indexed unicast walk between two port_table_ready() checks. */
 void port_l2_read_next(uint16_t idx) __banked
 {
 	reg_read_m(RTL837x_TBL_DATA_0);
@@ -561,7 +559,8 @@ void port_l2_read_next(uint16_t idx) __banked
 
 void port_l2_learned(void) __banked
 {
-	wait_table_ready();
+	if (!port_table_ready())
+		return;
 
 	print_string("\n\tMAC\t\tVLAN\ttype\tport\n");
 	__xdata uint16_t entry = 0x0000;
@@ -572,7 +571,8 @@ void port_l2_learned(void) __banked
 		uint8_t lag;
 		port_l2_read_next(entry);
 
-		wait_table_ready();
+		if (!port_table_ready())
+			return;
 
 		reg_read_m(RTL837x_TBL_DATA_0);
 		entry = (((uint16_t)sfr_data[2] & 0x0f) << 8) | sfr_data[3];
@@ -622,18 +622,6 @@ void port_l2_learned(void) __banked
 }
 
 
-/* MAB runs in the main loop, where a busy table must not stall packet I/O. */
-static bool mab_table_ready(void)
-{
-	uint8_t attempts = 255;
-	do {
-		reg_read(RTL837X_TBL_CTRL);
-		if (!(SFR_DATA_0 & TBL_EXECUTE))
-			return true;
-	} while (--attempts);
-	return false;
-}
-
 bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked
 {
 	__xdata uint16_t start = 0;
@@ -641,11 +629,11 @@ bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked
 	uint8_t entry_port;
 	uint8_t mac0, mac1;
 
-	if (!mab_table_ready())
+	if (!port_table_ready())
 		return false;
 	while (start < 0x1000) {
 		port_l2_read_next(start);
-		if (!mab_table_ready())
+		if (!port_table_ready())
 			return false;
 		reg_read_m(RTL837x_TBL_DATA_0);
 		entry = (((uint16_t)sfr_data[2] & 0x0f) << 8) | sfr_data[3];
@@ -681,14 +669,15 @@ bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked
 
 void port_l2mc_set(uint8_t mac_last, __xdata uint16_t vid, __xdata uint16_t pmask) __banked
 {
-	wait_table_ready();
+	if (!port_table_ready())
+		return;
 
 	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0xc2, 0x00, 0x00, mac_last);
 	REG_WRITE(RTL837x_TBL_DATA_IN_B, 0x20 | (vid >> 8) | ((pmask & 0x3) << 6), vid, 0x01, 0x80);
 	REG_WRITE(RTL837x_TBL_DATA_IN_C, 0, 0, 0, pmask >> 2);
 	REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 
-	wait_table_ready();
+	port_table_ready();
 }
 
 
@@ -1229,11 +1218,13 @@ static void l2_static_tbl_prepare(void)
 	reg_write_m(RTL837x_TBL_DATA_0);
 }
 
+#define L2_LOOKUP_TIMEOUT 0xfe
 static uint8_t l2_static_port(void)
 {
 	l2_static_tbl_prepare();
 	REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_EXECUTE);
-	wait_table_ready();
+	if (!port_table_ready())
+		return L2_LOOKUP_TIMEOUT;
 	reg_read_m(RTL837x_TBL_DATA_0);
 	if (!(sfr_data[2] & 0x10))
 		return NOP;
@@ -1252,10 +1243,11 @@ bool port_l2_static(__xdata uint8_t *mac, uint16_t vlan, uint8_t port, bool remo
 	    !memcmp(mac, uip_ethaddr.addr, 6))
 		return false;
 
-	wait_table_ready();
+	if (!port_table_ready())
+		return false;
 	l2_static_entry_fill(mac, vlan, port);
 	uint8_t current = l2_static_port();
-	if (current == CPU_LOGICAL_PORT)
+	if (current == L2_LOOKUP_TIMEOUT || current == CPU_LOGICAL_PORT)
 		return false;
 	if (remove_entry) {
 		/* Ignore entries already removed or replaced by dynamic learning. */
@@ -1269,14 +1261,17 @@ bool port_l2_static(__xdata uint8_t *mac, uint16_t vlan, uint8_t port, bool remo
 		l2_static_tbl_prepare();
 		REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 	}
-	wait_table_ready();
-	return (l2_static_port() == port) != remove_entry;
+	if (!port_table_ready())
+		return false;
+	current = l2_static_port();
+	return current != L2_LOOKUP_TIMEOUT && (current == port) != remove_entry;
 }
 
 /** Pin the management MAC to the CPU port; remove_entry deletes it */
-void port_l2_static_mgmt(__xdata uint8_t *mac, __xdata uint16_t vlan, __xdata bool remove_entry) __banked
+bool port_l2_static_mgmt(__xdata uint8_t *mac, __xdata uint16_t vlan, __xdata bool remove_entry) __banked
 {
-	wait_table_ready();
+	if (!port_table_ready())
+		return false;
 
 	// vlan 0 = management VLAN disabled: untagged management resolves in
 	// VLAN 1; clients in other VLANs keep their learned entry and age as before
@@ -1287,10 +1282,11 @@ void port_l2_static_mgmt(__xdata uint8_t *mac, __xdata uint16_t vlan, __xdata bo
 	if (remove_entry) {
 		// a search miss returns index 0, not a slot
 		REG_WRITE(RTL837X_TBL_CTRL, 0x00, 0x00, TBL_L2_UNICAST, TBL_EXECUTE);
-		wait_table_ready();
+		if (!port_table_ready())
+			return false;
 		reg_read_m(RTL837x_TBL_DATA_0);
 		if (!(sfr_data[2] & 0x10))
-			return;
+			return true;
 		sfr_data[1] |= 0x04; // CLEAR-entry
 		reg_write_m(RTL837x_TBL_DATA_0);
 		__xdata uint16_t idx = (((uint16_t)sfr_data[2] & 0x0f) << 8) | sfr_data[3];
@@ -1300,5 +1296,5 @@ void port_l2_static_mgmt(__xdata uint8_t *mac, __xdata uint16_t vlan, __xdata bo
 		REG_WRITE(RTL837X_TBL_CTRL, 0x00, 0x00, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 	}
 
-	wait_table_ready();
+	return port_table_ready();
 }

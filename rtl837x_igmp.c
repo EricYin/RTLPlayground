@@ -80,11 +80,14 @@ static void multicast_port_config(void)
 }
 
 
-static void table_wait(void)
+static bool table_wait(void)
 {
-	do {
+	for (uint16_t polls = 0; polls < 1024; polls++) {
 		reg_read_m(RTL837X_TBL_CTRL);
-	} while (sfr_data[3] & TBL_EXECUTE);
+		if (!(sfr_data[3] & TBL_EXECUTE))
+			return true;
+	}
+	return false;
 }
 
 static void group_program(__xdata struct igmp_group *group, uint16_t ports) __reentrant
@@ -93,7 +96,8 @@ static void group_program(__xdata struct igmp_group *group, uint16_t ports) __re
 	if (group->programmed == ports)
 		return;
 
-	table_wait();
+	if (!table_wait())
+		return;
 	REG_SET(RTL837x_TBL_DATA_0, 0);
 	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0x5e, group->mac[0], group->mac[1], group->mac[2]);
 	REG_WRITE(RTL837x_TBL_DATA_IN_B,
@@ -103,7 +107,8 @@ static void group_program(__xdata struct igmp_group *group, uint16_t ports) __re
 		REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 	} else {
 		REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_EXECUTE);
-		table_wait();
+		if (!table_wait())
+			return;
 		reg_read_m(RTL837x_TBL_DATA_0);
 		if (sfr_data[2] & 0x10) {
 			address = ((uint16_t)(sfr_data[2] & 0xf) << 8) | sfr_data[3];
@@ -111,7 +116,8 @@ static void group_program(__xdata struct igmp_group *group, uint16_t ports) __re
 			REG_WRITE(RTL837X_TBL_CTRL, address >> 8, address, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 		}
 	}
-	table_wait();
+	if (!table_wait())
+		return;
 	group->programmed = ports;
 }
 
@@ -260,7 +266,7 @@ void igmp_tick(void) __banked
 		if (groups[i].vid) {
 			__xdata uint16_t members = age_ports(groups[i].lifetime, active);
 			group_sync(&groups[i], members);
-			if (!members)
+			if (!members && !groups[i].programmed)
 				groups[i].vid = 0;
 		}
 	}
@@ -278,7 +284,10 @@ void igmp_vlan_changed(__xdata uint16_t vid) __banked
 		if (groups[i].vid != vid)
 			continue;
 		group_program(&groups[i], 0);
-		memset((__xdata uint8_t *)&groups[i], 0, sizeof(groups[i]));
+		if (groups[i].programmed)
+			memset((__xdata uint8_t *)groups[i].lifetime, 0, sizeof(groups[i].lifetime));
+		else
+			groups[i].vid = 0;
 	}
 }
 

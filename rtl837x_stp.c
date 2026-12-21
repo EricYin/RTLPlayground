@@ -1414,7 +1414,7 @@ static void stp_fdb_update(__xdata uint16_t pmask)
 	 * the untagged case. A duplicate VID just overwrites the same slot. */
 	for (stp_fdb_vid = 1; stp_fdb_vid < 4095; stp_fdb_vid++) {
 		if (vlan_get(stp_fdb_vid) < 0)
-			continue;
+			break;
 		if (!(sfr_data[0] & 0x02))	/* bit 1: VLAN table entry valid */
 			continue;
 		port_l2mc_set(0x00, stp_fdb_vid, pmask);
