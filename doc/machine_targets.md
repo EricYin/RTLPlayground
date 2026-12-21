@@ -71,6 +71,7 @@ Check the [device notes](supported_devices.md) for hardware test coverage.
 | `MERCURY_SE105M` | Mercury SE105M | `N10906` |
 | `MERCURY_SE106` | Mercury SE106 | `2088500474` |
 | `MERCURY_SE106P` | Mercury SE106P | `2088500677` |
+| `MERCURY_SE106P_PRO` | Mercury SE106P Pro | `2088501834` |
 | `MERCURY_SE106_PRO_V1_0` | Mercury SE106 Pro V1.0 | `2088501190` |
 | `MERCURY_SE106_V2_0` | Mercury SE106 V2.0 | `2088500793` |
 | `MERCURY_SE109_PRO_V1_0` | Mercury SE109 Pro V1.0 | `2088500906` |
