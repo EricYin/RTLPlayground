@@ -1263,53 +1263,62 @@ document.querySelectorAll(".match-control-width, [data-fit-selects]").forEach(ob
 var _q = Promise.resolve();
 var fwUpdating = false;
 
-function api(path, opts, binary) {
-    return new Promise(function(resolve, reject) {
-        _q = _q.then(function() {
-            if (fwUpdating) {
-                reject(new Error(t("fw_busy")));
-                return;
-            }
-            opts = opts || {};
-            var ctl = ("AbortController" in window) ? new AbortController() : null;
-            if (ctl) opts.signal = ctl.signal;
-            var to = setTimeout(function() {
-                if (ctl) ctl.abort()
-            }, 10000);
-            return fetch(path, opts).then(function(r) {
-                if (r.status === 401) {
-                    clearTimeout(to);
-                    if (!fwUpdating) location.href = "/login.html";
-                    throw new Error("auth");
-                }
-                return (binary ? r.blob() : r.text()).then(function(body) {
-                    clearTimeout(to);
-                    resolve({
-                        ok: r.ok,
-                        status: r.status,
-                        body: body
-                    });
-                });
-            }).catch(function(e) {
-                clearTimeout(to);
-                reject(e)
-            });
-        });
+var pendingReads = new Map();
+
+function serial(run) {
+    var job = _q.then(function() {
+        if (fwUpdating) throw new Error(t("fw_busy"));
+        return run();
     });
+    // A failed request must release the slot for the next operation.
+    _q = job.catch(function() {});
+    return job;
 }
 
-function getJSON(p) {
-    return api(p).then(function(r) {
-        if (!r.ok) throw new Error(p + " " + r.status);
-        return JSON.parse(r.body)
-    })
+async function requestBody(path, opts, binary, timeout) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function() { ctl.abort(); }, timeout);
+    try {
+        var response = await fetch(path, {...opts, signal: ctl.signal});
+        var body = await (binary ? response.blob() : response.text());
+        return {ok: response.ok, status: response.status, body: body};
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
-function getText(p) {
-    return api(p).then(function(r) {
-        if (!r.ok) throw new Error(p + " " + r.status);
-        return r.body
-    })
+function api(path, opts, binary) {
+    // A write (including the three mutating GETs) separates read snapshots.
+    var read = !opts && !binary && /^\/[a-z0-9_]+\.json(?:\?|$)/.test(path) && !path.startsWith("/l2_del.json");
+    if (!read) pendingReads.clear();
+    else if (pendingReads.has(path)) return pendingReads.get(path);
+    var job = serial(async function() {
+        var r = await requestBody(path, opts, binary, 10000);
+        if (r.status === 401) {
+            if (!fwUpdating) location.href = "/login.html";
+            throw new Error("auth");
+        }
+        return r;
+    });
+    if (read) {
+        pendingReads.set(path, job);
+        function release() {
+            if (pendingReads.get(path) === job) pendingReads.delete(path);
+        }
+        job.then(release, release);
+    }
+    return job;
+}
+
+async function getText(path) {
+    var r = await api(path);
+    if (!r.ok) throw new Error(path + " " + r.status);
+    return r.body;
+}
+
+// Share the wire response only. Callers sort and annotate their own rows.
+async function getJSON(path) {
+    return JSON.parse(await getText(path));
 }
 
 var CONF_CMDS = [
@@ -1614,7 +1623,12 @@ function loadFeature(id, initialize) {
     return {
         enter: function() {
             if (!loading) {
-                loading = initialize().then(function() {
+                loading = serial(async function() {
+                    if (curTab !== id) {
+                        loading = null;
+                        return;
+                    }
+                    await initialize();
                     if (curTab === id) tabHooks[id].enter();
                 }).catch(function() {
                     loading = null;
@@ -1640,7 +1654,7 @@ async function updateSfpPage() {
     panel.hidden = !S.ports.some(function(port) { return port.isSFP; });
     if (panel.hidden) return;
     try {
-        var page = await import("/sfp.js");
+        var page = await serial(function() { return import("/sfp.js"); });
         if (curTab === "ports") await page.refresh();
     } catch (error) {
         if (curTab === "ports") $("sfp-status").textContent = t("feature_load_error");
@@ -1658,19 +1672,37 @@ $("nav-overlay").addEventListener("click", function() {
 
 var AUTO_REFRESH_MS = 3000,
     IDLE_STOP_MS = 600000,
-    lastInput = Date.now(),
+    lastInput = performance.now(),
     activePollers = new Set();
+
+function paused() {
+    return document.hidden || fwUpdating || performance.now() - lastInput >= IDLE_STOP_MS;
+}
+
+function resumePollers() {
+    if (!paused()) activePollers.forEach(function(poller) { poller.tick(); });
+}
+document.addEventListener("visibilitychange", resumePollers);
 ["mousemove", "mousedown", "keydown", "touchstart", "wheel"].forEach(function(ev) {
     addEventListener(ev, function() {
-        lastInput = Date.now()
-    }, {
-        passive: true
-    });
+        var resume = paused();
+        lastInput = performance.now();
+        if (resume) resumePollers();
+    }, {passive: true});
 });
+
+// Manual refreshes and automatic samples share one load and one render.
+function singleFlight(fn) {
+    function run() {
+        if (!run.pending)
+            run.pending = fn().finally(function() { run.pending = null; });
+        return run.pending;
+    }
+    return run;
+}
 
 function Poller(fn) {
     this.fn = fn;
-    this.pending = false;
 }
 Poller.prototype.start = function() {
     if (activePollers.has(this)) return;
@@ -1678,21 +1710,29 @@ Poller.prototype.start = function() {
     this.tick();
 };
 Poller.prototype.stop = function() {
+    clearTimeout(this.timer);
     activePollers.delete(this);
+    this.again = false;
 };
-Poller.prototype.tick = function() {
-    if (this.pending || document.hidden || Date.now() - lastInput > IDLE_STOP_MS) return;
-    var self = this;
+Poller.prototype.tick = async function() {
+    if (!activePollers.has(this) || paused()) return;
+    if (this.pending) {
+        this.again = true;
+        return;
+    }
+    clearTimeout(this.timer);
     this.pending = true;
-    Promise.resolve().then(function() {
-        if (activePollers.has(self)) return self.fn();
-    }).catch(function() {}).finally(function() {
-        self.pending = false;
-    });
+    try {
+        await this.fn();
+    } catch (error) {
+        // A transient failure is retried on the next scheduled read.
+    } finally {
+        this.pending = false;
+        if (activePollers.has(this) && !paused())
+            this.timer = setTimeout(() => this.tick(), this.again ? 0 : AUTO_REFRESH_MS);
+        this.again = false;
+    }
 };
-setInterval(function() {
-    activePollers.forEach(function(poller) { poller.tick(); });
-}, AUTO_REFRESH_MS);
 
 function byPort(a) {
     return a.sort(function(x, y) {
@@ -1700,10 +1740,8 @@ function byPort(a) {
     })
 }
 
-var statusRequest;
-function pollStatus() {
-    if (statusRequest) return statusRequest;
-    statusRequest = Promise.all([
+var pollStatus = singleFlight(function() {
+    return Promise.all([
         getJSON("/ports.json"),
         getJSON("/traffic.json")
     ]).then(function([s,t]) {
@@ -1711,7 +1749,7 @@ function pollStatus() {
         var traffic = new Map(t.map(function(port) { return [port.port, port]; }));
         s = s.map(function(port) { return {...port, ...traffic.get(port.port)}; });
         S.ports = s;
-        var now = Date.now();
+        var now = performance.now();
         if (!S.n) {
             S.n = s.length;
             buildStrip();
@@ -1736,15 +1774,17 @@ function pollStatus() {
         updateStrip();
         var hk = tabHooks[curTab];
         if (hk && hk.status) hk.status();
-    }).finally(function() { statusRequest = null; });
-    return statusRequest;
-}
+    });
+});
 var statusPoller = new Poller(pollStatus);
 statusPoller.start();
 
 function needPorts(fn) {
     if (S.n) return fn();
-    pollStatus().then(fn).catch(function() {});
+    var tab = curTab;
+    return pollStatus().then(function() {
+        if (curTab === tab) return fn();
+    }).catch(function() {});
 }
 
 function portLabel(p) {
@@ -2059,22 +2099,19 @@ function renderInfo() {
     $("fhash").textContent = hash ? hash[1] : "";
 }
 
-var infoRequest;
-function pollInfo() {
-    if (infoRequest) return infoRequest;
-    infoRequest = getJSON("/information.json").then(function(j) {
+var pollInfo = singleFlight(function() {
+    return getJSON("/information.json").then(function(j) {
         S.info = j;
         infoSampleTime = performance.now();
         renderInfo()
-    }).finally(function() { infoRequest = null; });
-    return infoRequest;
-}
+    });
+});
 
 var clockPoller = new Poller(pollInfo),
     clockTimer;
 function startClock() {
     clockPoller.start();
-    clockTimer = setInterval(updateClock, 1000);
+    clockTimer = setInterval(function() { if (!paused()) updateClock(); }, 1000);
 }
 function stopClock() {
     clockPoller.stop();
@@ -2083,16 +2120,30 @@ function stopClock() {
 
 var dashVlans = [];
 
-async function getVlans() {
-    var list = await getJSON("/vlanlist.json");
-    while (list.next) {
-        var page = await getJSON("/vlanlist.json?from=" + list.next);
-        if (page.mgmt !== list.mgmt || (page.next && page.next <= list.next))
-            throw new Error(t("v_members_unavailable"));
-        list.vlan.push(...page.vlan);
-        list.next = page.next;
+// Cursor zero (or omitted) ends a list. Never loop on a repeated cursor
+// or combine pages from different management VLANs.
+async function readPages(load, key, first, last) {
+    var list, index = first;
+    for (;;) {
+        var page = await load(index);
+        if (!Array.isArray(page[key]) || (list && page.mgmt !== list.mgmt))
+            throw new Error(t("feature_load_error"));
+        if (!list) list = page;
+        else list[key].push(...page[key]);
+        if (page.next == null || page.next === 0) {
+            delete list.next;
+            return list;
+        }
+        if (!Number.isInteger(page.next) || page.next <= index || page.next > last)
+            throw new Error(t("feature_load_error"));
+        index = page.next;
     }
-    return list;
+}
+
+function getVlans() {
+    return readPages(function(index) {
+        return getJSON("/vlanlist.json" + (index === 1 ? "" : "?from=" + index));
+    }, "vlan", 1, 4094);
 }
 
 async function dashLoadVlans() {
@@ -2531,10 +2582,8 @@ function stpCnt(c) {
     });
 }
 
-var stpRequest;
-function stpLoad() {
-    if (stpRequest) return stpRequest;
-    stpRequest = getJSON("/stp.json").then(function(s) {
+var stpLoad = singleFlight(function() {
+    return getJSON("/stp.json").then(function(s) {
         s.ports.forEach(stpEnt);
         s.ports.sort(function(a, b) {
             return (a.lag - b.lag) || (a.p - b.p)
@@ -2602,10 +2651,9 @@ function stpLoad() {
             $("stfi" + p).value = v.filter;
             $("stpp" + p).value = v.p2p;
         });
-        if ($("stpcntd").open) return getJSON("/stpcnt.json").then(stpCnt);
-    }).catch(function() {}).finally(function() { stpRequest = null; });
-    return stpRequest;
-}
+        if (curTab === "stp" && $("stpcntd").open) return getJSON("/stpcnt.json").then(stpCnt);
+    }).catch(function() {});
+});
 
 function stpApplyPort(p) {
     var cur = null;
@@ -2650,7 +2698,7 @@ async function stpWriteBridge(commands, reloadFields) {
     stpBridgeWriting = true;
     stpBridgeLock(true);
     await postCmds(commands).catch(function() {});
-    await stpRequest;
+    await stpLoad.pending;
     if (reloadFields) delete $("stpbridge").dataset.dirty;
     stpBridgeWriting = false;
     await stpLoad();
@@ -2705,7 +2753,8 @@ $("stpen").addEventListener("change", function() {
     }));
 })();
 $("stpcntd").addEventListener("toggle", function() {
-    if (this.open) stpLoad()
+    if (this.open && !stpLoad.pending)
+        getJSON("/stpcnt.json").then(stpCnt).catch(reportCmdError);
 });
 var stpPoller = new Poller(stpLoad);
 tabHooks.stp = {
@@ -2798,10 +2847,8 @@ function showCounters(port) {
     body.appendChild(bar);
     body.appendChild(wrap);
 
-    var request;
-    function load() {
-        if (request) return request;
-        request = getJSON("/counters.json?port=" + port).then(function(s) {
+    var load = singleFlight(function() {
+        return getJSON("/counters.json?port=" + port).then(function(s) {
             var rows = decodeCounters(s);
             var tb = h("table", {
                 class: "t"
@@ -2829,9 +2876,8 @@ function showCounters(port) {
             wrap.appendChild(tb);
         }).catch(function() {
             wrap.textContent = t("st_fail");
-        }).finally(function() { request = null; });
-        return request;
-    }
+        });
+    });
     nz.addEventListener("change", load);
     var poller = new Poller(load);
     auto.addEventListener("change", function() {
@@ -4355,10 +4401,7 @@ $("dhcp-snoop-apply").addEventListener("click", function() {
 });
 
 function dnsLoad() {
-    return api("/cmd", {
-        method: "POST",
-        body: "dns"
-    }).then(function(r) {
+    return postCmd("dns", true).then(function(r) {
         var m = r.body.match(/DNS servers ([\d.]+) ([\d.]+), from DHCP ([\d.]+)/);
         if (!m) return;
 
@@ -4370,7 +4413,7 @@ function dnsLoad() {
         $("sy-dnsdhcp").textContent = m[3] === "0.0.0.0" ? "" : t("sy_dns_dhcp", {
             ip: m[3]
         });
-    }).catch(function() {});
+    }).catch(reportCmdError);
 }
 
 function cfgParseKnown(txt) {
@@ -4641,9 +4684,9 @@ async function syslogLoad(commands) {
     syslogState = null;
     try {
         if (commands) await postCmds(commands).catch(function() {});
-        var status = (await postCmd("syslog", true)).body.trim();
+        var [response] = await Promise.all([postCmd("syslog", true), pollInfo()]);
+        var status = response.body.trim();
         var running = /^Current syslog status: (disabled|enabled, sending to [\d.]+:\d+)$/.exec(status);
-        await pollInfo();
         var server = /^([\d.]+):(\d+)$/.exec(S.info.syslog_server || "");
         if (!running || !server) throw new Error(t("feature_load_error"));
         var enabled = running[1] !== "disabled";
@@ -4931,10 +4974,7 @@ function tzText(m) {
 var ntpApplied = [];
 
 function ntpLoad(reload) {
-    return api("/cmd", {
-        method: "POST",
-        body: "ntp"
-    }).then(function(r) {
+    return Promise.all([postCmd("ntp", true), pollInfo()]).then(function([r]) {
         var m = r.body.match(/NTP (on|off), server (\S*), address ([\d.]+), interval (\d+) min, timezone ([+-]\d\d:\d\d), dst (\w+)/);
         if (!m) return;
         ntpApplied = ["ntp server " + m[2], "ntp interval " + m[4],
@@ -4949,7 +4989,7 @@ function ntpLoad(reload) {
             zone.appendChild(h("option", { value: m[5], text: "UTC" + m[5] }));
         zone.value = m[5];
         $("sy-dst").value = m[6];
-    }).then(pollInfo).catch(function() {});
+    }).catch(reportCmdError);
 }
 [-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345,
     360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840
@@ -5610,12 +5650,15 @@ $("fwup").addEventListener("click", function() {
             })
         };
         xhr.open("POST", "/upload");
-        _q.then(function() { xhr.send(form); });
+        xhr.timeout = 150000;
+        xhr.ontimeout = xhr.onerror;
+        _q.then(function() { xhr.send(form); }).catch(xhr.onerror);
     });
 });
 
 function fwRetry() {
     fwUpdating = false;
+    resumePollers();
     fwCheck();
     $("fwup").disabled = !fwBuf || $("fwfile").disabled;
 }
@@ -5625,26 +5668,27 @@ function fwRetry() {
  * happened, i.e. the image was rejected. Raw fetch: a 401 from the fresh
  * boot still counts as "the switch is back". */
 function fwSettle(st, knownGood) {
-    var waited = AUTO_REFRESH_MS,
+    var start = performance.now(),
         down = false;
 
-    function probe() {
-        var ctl = ("AbortController" in window) ? new AbortController() : null;
-        var to = setTimeout(function() {
-            if (ctl) ctl.abort()
-        }, 2500);
-        fetch("/information.json", {
-            signal: ctl ? ctl.signal : undefined,
-            cache: "no-store"
-        }).then(function() {
-            clearTimeout(to);
-            if (!down && waited <= 9000) {
+    async function probe() {
+        if (performance.now() - start >= 150000) {
+            st.textContent = t("fw_timeout");
+            fwRetry();
+            return;
+        }
+        try {
+            var r = await requestBody("/information.json", {cache: "no-store"}, false, 2500);
+            if (!r.ok && r.status !== 401) {
+                setTimeout(probe, AUTO_REFRESH_MS);
+                return;
+            }
+            if (!down && r.status !== 401 && (!knownGood || performance.now() - start < 10000)) {
                 if (!knownGood) {
                     st.textContent = "\u2715 " + t("fw_noreboot");
                     fwRetry();
                     return;
                 }
-                waited += AUTO_REFRESH_MS;
                 setTimeout(probe, AUTO_REFRESH_MS);
                 return;
             }
@@ -5660,18 +5704,11 @@ function fwSettle(st, knownGood) {
                         location.href = "/login.html"
                     }
                 })]);
-        }, function() {
-            clearTimeout(to);
+        } catch (error) {
             down = true;
-            waited += AUTO_REFRESH_MS;
             st.textContent = t("fw_rebooting");
-            if (waited > 150000) {
-                st.textContent = t("fw_timeout");
-                fwRetry();
-                return;
-            }
             setTimeout(probe, AUTO_REFRESH_MS);
-        });
+        }
     }
     setTimeout(probe, AUTO_REFRESH_MS);
 }

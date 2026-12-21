@@ -1121,38 +1121,31 @@ export function setupAcl() {
             aclBusy(false);
         }
     }
-    function aclPaged(path, key, start) {
-        var rows = [];
-        function step(idx) {
-            return getJSON(path + "?idx=" + idx).then(function (data) {
-                rows = rows.concat(data[key]);
-                return data.next ? step(data.next) : rows;
-            });
-        }
-        return step(start || 0);
+    // Fetch one page at a time so leaving the tab drops the rest of the scan.
+    function aclRead(path) {
+        if (curTab !== "acl") throw new Error(t("feature_load_error"));
+        return getJSON(path);
     }
-    function aclRulesLoad() {
+    async function aclPaged(path, key, start) {
+        var page = await readPages(function (index) {
+            return aclRead(path + "?idx=" + index);
+        }, key, start, start + 63);
+        return page[key];
+    }
+    async function aclRulesLoad() {
         $("acl-state").textContent = t("l2_loading");
-        return Promise.all([
-            aclPaged("/aclrule.json", "rules", 1),
-            Promise.all(
-                [0, 1, 2].map(function (k) {
-                    return getJSON("/aclrange.json?kind=" + k);
-                })
-            ),
-        ])
-            .then(function (r) {
-                S.acl.rules = r[0];
-                S.acl.ranges = r[1];
-                aclRenderRules();
-                $("acl-state").textContent = t("acl_rule_count", {
-                    n: S.acl.rules.length,
-                });
-            })
-            .catch(function (e) {
-                $("acl-state").textContent = t("l2_failed");
-                throw e;
-            });
+        try {
+            var rules = await aclPaged("/aclrule.json", "rules", 1);
+            var ranges = [];
+            for (var k = 0; k < 3; k++) ranges.push(await aclRead("/aclrange.json?kind=" + k));
+            S.acl.rules = rules;
+            S.acl.ranges = ranges;
+            aclRenderRules();
+            $("acl-state").textContent = t("acl_rule_count", { n: rules.length });
+        } catch (error) {
+            $("acl-state").textContent = t("l2_failed");
+            throw error;
+        }
     }
     function aclMeterLoad(n) {
         return getJSON("/aclmeter.json?idx=" + n).then(function (data) {
@@ -1176,56 +1169,36 @@ export function setupAcl() {
             if (S.acl.counters.length === 32) aclRenderCounters();
         });
     }
-    function aclLoad() {
-        if (S.acl.busy) return Promise.resolve();
+    async function aclLoad() {
+        if (S.acl.busy) return;
         S.acl.ready = false;
         aclBusy(true);
         $("acl-state").textContent = t("l2_loading");
         $("acl-error").textContent = "";
-        // api() serializes these requests; each hardware response fits the shared buffer.
-        return Promise.all([
-            getJSON("/acl.json"),
-            aclPaged("/aclrule.json", "rules", 1),
-            Promise.all(
-                [0, 1, 2].map(function (k) {
-                    return getJSON("/aclrange.json?kind=" + k);
-                })
-            ),
-            aclPaged("/aclmeter.json", "meters", 0),
-            getJSON("/aclfield.json"),
-            getJSON("/aclcounter.json"),
-        ])
-            .then(function (r) {
-                S.acl.global = r[0];
-                S.acl.rules = r[1];
-                S.acl.ranges = r[2];
-                S.acl.meters = r[3];
-                S.acl.fields = r[4];
-                S.acl.counters = r[5];
-                aclRenderRules();
-                aclRenderPolicy();
-                aclRenderGpio();
-                aclCounterFields();
-                aclRenderStatus();
-                aclRenderCounters();
-                $("acl-meter-id").dispatchEvent(new Event("change"));
-                $("acl-field-id").dispatchEvent(new Event("change"));
-                if (!S.acl.loaded) {
-                    aclNew();
-                    S.acl.loaded = true;
-                }
-                S.acl.ready = true;
-                $("acl-state").textContent = t("acl_rule_count", {
-                    n: S.acl.rules.length,
-                });
-            })
-            .catch(function (e) {
-                $("acl-state").textContent = t("l2_failed");
-                $("acl-error").textContent = e.message;
-            })
-            .then(function () {
-                aclBusy(false);
-            });
+        try {
+            S.acl.global = await aclRead("/acl.json");
+            await aclRulesLoad();
+            S.acl.meters = await aclPaged("/aclmeter.json", "meters", 0);
+            S.acl.fields = await aclRead("/aclfield.json");
+            S.acl.counters = await aclRead("/aclcounter.json");
+            aclRenderPolicy();
+            aclRenderGpio();
+            aclCounterFields();
+            aclRenderStatus();
+            aclRenderCounters();
+            $("acl-meter-id").dispatchEvent(new Event("change"));
+            $("acl-field-id").dispatchEvent(new Event("change"));
+            if (!S.acl.loaded) {
+                aclNew();
+                S.acl.loaded = true;
+            }
+            S.acl.ready = true;
+        } catch (error) {
+            $("acl-state").textContent = t("l2_failed");
+            $("acl-error").textContent = error.message;
+        } finally {
+            aclBusy(false);
+        }
     }
     function aclRenderPolicy() {
         var g = S.acl.global,
