@@ -63,17 +63,6 @@ static void vlan_remember_members(__xdata uint16_t vlan, __xdata uint16_t member
 		vlan_members_used[group] &= ~bit;
 }
 
-/* VLAN and L2 share one engine. Never start another transfer while busy. */
-bool port_table_ready(void) __banked
-{
-	for (uint16_t polls = 0; polls < 1024; polls++) {
-		reg_read(RTL837X_TBL_CTRL);
-		if (!(SFR_DATA_0 & TBL_EXECUTE))
-			return true;
-	}
-	return false;
-}
-
 /* The caller has checked the engine and populated DATA_IN_A. */
 static bool vlan_write(uint16_t vid)
 {
@@ -810,22 +799,29 @@ void port_stats_print(void) __banked
 			print_string("Up\t");
 			break;
 		}
-		STAT_GET(STAT_COUNTER_TX_PKTS, i);
+		if (!port_stat_get(STAT_COUNTER_TX_PKTS, i))
+			goto timeout;
 		print_reg(RTL837X_STAT_V_LOW); write_char('\t');
 
-		STAT_GET(STAT_COUNTER_ERR_PKTS, i);
+		if (!port_stat_get(STAT_COUNTER_ERR_PKTS, i))
+			goto timeout;
 		print_reg(RTL837X_STAT_V_LOW); write_char('\t');
 
-		STAT_GET(STAT_COUNTER_RX_PKTS, i);
+		if (!port_stat_get(STAT_COUNTER_RX_PKTS, i))
+			goto timeout;
 		print_reg(RTL837X_STAT_V_LOW); write_char('\t');
 
-		STAT_GET(STAT_COUNTER_ERR_PKTS, i);
+		if (!port_stat_get(STAT_COUNTER_ERR_PKTS, i))
+			goto timeout;
 		print_reg(RTL837X_STAT_V_HIGH); write_char('\t');
 
 		reg_read(RTL837X_L2_LRN_PORT_CONSTRT_CNT + (i << 2));
 		itoa_short(SFR_DATA_U16 & L2_LRN_PORT_CNT_MASK);
 		print_string("\n");
 	}
+	return;
+timeout:
+	print_string("Switch table timed out\n");
 }
 
 

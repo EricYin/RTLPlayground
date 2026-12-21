@@ -8,13 +8,6 @@
 #define STAT_COUNTER_RX_PKTS	47
 #define STAT_COUNTER_ERR_PKTS	48
 
-#define STAT_GET(cnt, port) do { \
-	REG_WRITE(RTL837X_STAT_GET, 0x00, 0x00, cnt >> 3, (cnt << 5) | (port << 1) | 1); \
-	do { \
-		reg_read_m(RTL837X_STAT_GET); \
-	} while (sfr_data[3] & 0x1); \
-	} while (0)
-
 // Possible values for ingress filter type
 typedef enum {
 	VLAN_ALL = INGR_ALLOW_ALL,
@@ -47,6 +40,7 @@ struct vlan_settings {
 extern __xdata struct vlan_settings vlan_settings;
 
 bool port_table_ready(void) __banked;
+bool port_stat_get(uint8_t counter, uint8_t port) __banked __reentrant;
 uint8_t port_l2_forget(void) __banked;
 void port_l2_read_next(uint16_t idx) __banked;
 void port_l2_learned(void) __banked;

@@ -19,6 +19,7 @@ void char_to_html(char c);
 
 void itoa16_html(uint16_t v);
 
+void table_unavailable(void) __banked;
 bool send_counters(uint8_t phys_port);
 void send_ports(void);
 void send_traffic(bool include_errors);

@@ -358,7 +358,7 @@ void send_basic_info(void)
 	char_to_html('}');
 }
 
-static void table_unavailable(void)
+void table_unavailable(void) __banked
 {
 	/* Replace any partial JSON, including a paged list already in progress. */
 	slen = strtox(outbuf, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
@@ -411,10 +411,15 @@ bool send_vlan(uint16_t vlan)
 	return false;
 }
 
-/* Send counters
- * Only accepts physical port 1..9.
- * Returns an error if the port physical don't exists.
- */
+static bool select_counter(uint8_t counter, uint8_t port) __reentrant
+{
+	if (port_stat_get(counter, port))
+		return true;
+	table_unavailable();
+	return false;
+}
+
+/* Return true only for invalid ports. Timeouts already have a response. */
 bool send_counters(uint8_t phys_port)
 {
 	uint8_t log_port = phys_to_log_port(phys_port);
@@ -427,7 +432,8 @@ bool send_counters(uint8_t phys_port)
 
 	char_to_html('[');
 	for (uint8_t counter = 0; counter < 0x37; counter++) {
-		STAT_GET(counter, log_port);
+		if (!select_counter(counter, log_port))
+			return false;
 		str_code_to_html("\"0x");
 		counter_to_html();
 		char_to_html('\"');
@@ -1210,16 +1216,19 @@ void send_traffic(bool include_errors)
 			}
 		}
 
-		STAT_GET(STAT_COUNTER_TX_PKTS, i);
+		if (!select_counter(STAT_COUNTER_TX_PKTS, i))
+			return;
 		str_code_to_html("," JSONQUOTE("txG") ":\"0x");
 		counter_to_html();
 
 		str_code_to_html("\"," JSONQUOTE("rxG") ":\"0x");
-		STAT_GET(STAT_COUNTER_RX_PKTS, i);
+		if (!select_counter(STAT_COUNTER_RX_PKTS, i))
+			return;
 		counter_to_html();
 
 		if (include_errors) {
-			STAT_GET(STAT_COUNTER_ERR_PKTS, i);
+			if (!select_counter(STAT_COUNTER_ERR_PKTS, i))
+				return;
 			str_code_to_html("\"," JSONQUOTE("txB") ":\"0x");
 			reg_to_html(RTL837X_STAT_V_LOW);	// 32 bit Tx Packet errors
 			str_code_to_html("\"," JSONQUOTE("rxB") ":\"0x");
@@ -1290,7 +1299,8 @@ void send_multicast(void)
 		char_to_html('[');
 		itoa_html(machine.log_to_phys_port[port]);
 		for (__xdata uint8_t i = 0; i < sizeof(counters); i++) {
-			STAT_GET(counters[i], port);
+			if (!select_counter(counters[i], port))
+				return;
 			str_code_to_html(",\"0x");
 			counter_to_html();
 			char_to_html('"');

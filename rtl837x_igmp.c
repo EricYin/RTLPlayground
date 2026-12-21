@@ -80,23 +80,13 @@ static void multicast_port_config(void)
 }
 
 
-static bool table_wait(void)
-{
-	for (uint16_t polls = 0; polls < 1024; polls++) {
-		reg_read_m(RTL837X_TBL_CTRL);
-		if (!(sfr_data[3] & TBL_EXECUTE))
-			return true;
-	}
-	return false;
-}
-
 static void group_program(__xdata struct igmp_group *group, uint16_t ports) __reentrant
 {
 	static __xdata uint16_t address;
 	if (group->programmed == ports)
 		return;
 
-	if (!table_wait())
+	if (!port_table_ready())
 		return;
 	REG_SET(RTL837x_TBL_DATA_0, 0);
 	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0x5e, group->mac[0], group->mac[1], group->mac[2]);
@@ -107,7 +97,7 @@ static void group_program(__xdata struct igmp_group *group, uint16_t ports) __re
 		REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 	} else {
 		REG_WRITE(RTL837X_TBL_CTRL, 0, 0, TBL_L2_UNICAST, TBL_EXECUTE);
-		if (!table_wait())
+		if (!port_table_ready())
 			return;
 		reg_read_m(RTL837x_TBL_DATA_0);
 		if (sfr_data[2] & 0x10) {
@@ -116,7 +106,7 @@ static void group_program(__xdata struct igmp_group *group, uint16_t ports) __re
 			REG_WRITE(RTL837X_TBL_CTRL, address >> 8, address, TBL_L2_UNICAST, TBL_WRITE | TBL_EXECUTE);
 		}
 	}
-	if (!table_wait())
+	if (!port_table_ready())
 		return;
 	group->programmed = ports;
 }
