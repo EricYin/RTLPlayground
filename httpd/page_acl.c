@@ -193,12 +193,14 @@ void send_acl_meters(uint8_t idx) __banked
 
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	acl_text("{\"meters\":[");
-	end = idx + 8;
+	/* One mode/IFG word covers 32 meters. Even 32 maximal records
+	 * (59 bytes each including the comma) fit in TCP_OUTBUF_SIZE. */
+	end = (idx & 0xe0) + 32;
 	if (end > ACL_METERS) end = ACL_METERS;
+	mode = acl_read(RTL837X_METER_MODE + ((idx >> 5) << 2));
+	ifg = acl_read(RTL837X_METER_IFG + ((idx >> 5) << 2));
 	for (i = idx; i < end; i++) {
 		if (i != idx) outbuf[slen++] = ',';
-		mode = acl_read(RTL837X_METER_MODE + ((i >> 5) << 2));
-		ifg = acl_read(RTL837X_METER_IFG + ((i >> 5) << 2));
 		acl_text("{\"n\":"); acl_number(i);
 		acl_text(",\"rate\":"); acl_number(acl_read(RTL837X_METER_RATE + ((uint16_t)i << 2)) & 0xffffff);
 		acl_text(",\"burst\":"); acl_number(acl_read(RTL837X_METER_BURST + ((uint16_t)i << 2)) & 0xfffffff);
