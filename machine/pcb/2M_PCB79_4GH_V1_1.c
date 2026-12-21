@@ -4,7 +4,6 @@
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
 	.flash_sio = 1,
-	.mac_flash_offset = 0x1FC000,
 	// Front-panel ports 1 through 4 are wired to MACs 7 through 4.
 	.log_to_phys_port = {NOP, NOP, NOP, NOP, 4, 3, 2, 1, NOP},
 	.sds_settings[0].usage = SDS_UNUSED,

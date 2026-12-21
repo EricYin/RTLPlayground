@@ -3,7 +3,6 @@
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
-	.mac_flash_offset = 0x1FC000,
 	.log_to_phys_port = {NOP, NOP, NOP, 5, 1, 2, 3, 4, 6},
 	// Left SFP
 	.sds_settings[0].usage = SDS_SFP,

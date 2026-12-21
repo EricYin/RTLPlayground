@@ -1,7 +1,7 @@
 #define MACHINE_CHIPSET RTL8373
 #include "machine_defs.h"
 
-// 2M-PCB23-V3.2 is wired like V3.1 (SFP detection, LEDs, factory MAC location)
+// 2M-PCB23-V3.2 is wired like V3.1 (SFP detection and LEDs)
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
 	.log_to_phys_port = {1, 2, 3, 4, 5, 6, 7, 8, 9},
@@ -32,5 +32,4 @@ __code const struct machine machine = {
 	.led_mux = {0x00, 0x01, 0x04, 0x05, 0x08, 0x09, 0x0c, 0x09, 0x0d, 0x10,
 				0x11, 0x0e, 0x14, 0x11, 0x12, 0x15, 0x15, 0x16, 0x18, 0x19,
 				0x1a, 0x19, 0x1d, 0x1e, 0x1c, 0x1d, 0x20, 0x21},
-	.mac_flash_offset = 0x1FC000,
 };

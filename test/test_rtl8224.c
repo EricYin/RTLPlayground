@@ -112,8 +112,8 @@ int main(void)
 	machine_custom_init();
 	CHECK(hw_reg_get(RTL837X_REG_LED_GLB_ACTIVE) == 0xffffffff,
 	      "A1 does not apply the A2 LED polarity override");
-	CHECK(machine.mac_flash_offset == 0 && machine.reset_pin == GPIO_NA,
-	      "A1 uses a generated MAC and has no configured reset pin");
+	CHECK(machine.reset_pin == GPIO_NA,
+	      "A1 has no configured reset pin");
 	CHECK(machine.sds_settings[0].sds_settings_t.ephy.reset_pin == GPIO_NA,
 	      "A1 does not assume the A2 PHY reset pin");
 #else
@@ -126,8 +126,8 @@ int main(void)
 	machine_custom_init();
 	CHECK(hw_reg_get(RTL837X_REG_LED_GLB_ACTIVE) == 0,
 	      "CM754 preserves inactive bits on the other LED pads");
-	CHECK(machine.mac_flash_offset == 0 && machine.reset_pin == GPIO48_I2C_SCL1,
-	      "CM754 uses the generated MAC and a separate GPIO48 reset button");
+	CHECK(machine.reset_pin == GPIO48_I2C_SCL1,
+	      "A2 has a separate GPIO48 reset button");
 #endif
 	CHECK(RTL8224_SDS_CMD(0, 6, 2) == 0xc10c, "N-series PCS polarity command");
 	/* Switch register writes reuse the data SFRs. Inject a busy PCS at PHY entry. */

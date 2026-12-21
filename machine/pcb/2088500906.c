@@ -3,7 +3,6 @@
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
-	.mac_flash_offset = 0x1fc000,
 	.mdi_cfg = MDI_CFG_KEEP_RESET,
 	.rtl8224_mdi_cfg = MDI_CFG(MDI_SWAPPED, MDI_SWAPPED, MDI_STRAIGHT, MDI_STRAIGHT),
 	.log_to_phys_port = {1, 2, 3, 4, 5, 6, 7, 8, 9},

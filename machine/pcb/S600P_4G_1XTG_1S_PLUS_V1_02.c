@@ -9,7 +9,6 @@ static __code const struct phy_settings_rtl8261be rtl8261be_settings = {
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
-	.mac_flash_offset = 0x1fc000,
 	.log_to_phys_port = {NOP, NOP, NOP, 6, 1, 2, 3, 4, 5},
 	// Port 6, 10GBASE-T
 	.sds_settings[0] = EPHY_RTL8261BE(PHY_ADDR_RTL8261BE_MAC3_DEFAULT, GPIO_NA, rtl8261be_settings),

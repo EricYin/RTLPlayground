@@ -3,7 +3,6 @@
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
-	.mac_flash_offset = 0x1FC000,
 	.mdi_cfg = MDI_CFG(MDI_SWAPPED, MDI_SWAPPED, MDI_STRAIGHT, MDI_STRAIGHT),
 	.log_to_phys_port = {NOP, NOP, NOP, 6, 1, 2, 3, 4, 5},
 	.gpio_exp = { .addr = 0x21, .i2c = I2CBUS( GPIO49_I2C_SDA1, GPIO48_I2C_SCL1 ),

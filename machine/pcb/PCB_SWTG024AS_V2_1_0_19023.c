@@ -45,7 +45,6 @@ __code const struct machine machine = {
                 0x3f, 0x19, 0x3f, 0x3f, 0x1c,
                 0x1d, 0x20, 0x21
         },
-        .mac_flash_offset = 0x1FC000,
 };
 
 MACHINE_CUSTOM_INIT(

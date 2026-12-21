@@ -55,7 +55,6 @@ Tested on two units:
 
 - RJ45 ports, VLANs, LLDP.
 - SFP+ with a 10G optic and a 10G DAC.
-- Label MAC from `0x1FC000`.
 - Installing from the stock web UI with `installer/`. There is no public download of the stock firmware (V100.9.9.1.7), so back up the flash first.
 - PoE with the RTL8238C driver that waits on #712, see [this comment](https://github.com/logicog/RTLPlayground/pull/712#issuecomment-7076615670).
 - Reset button on GPIO48 (one unit).

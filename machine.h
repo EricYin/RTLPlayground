@@ -192,7 +192,6 @@ struct machine {
 	uint32_t led_sets[4][4];
 	uint8_t led_mux_custom;
 	uint8_t led_mux[28];
-	uint32_t mac_flash_offset;
 	// Read the flash with single-IO (CMD_FREAD) instead of DIO for MMIO/code
 	// fetch. Set for boards whose flash chip is not usable in DIO mode, which
 	// shows up as a board that does not boot at all, garbled console output or

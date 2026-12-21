@@ -3,8 +3,6 @@
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
-	// The V2 dump has no MAC at the SE106 factory offset. Use the chip ID.
-	.mac_flash_offset = 0,
 	// Provisional pair order based on Mercury 2088501190.
 	.mdi_cfg = MDI_CFG(MDI_SWAPPED, MDI_SWAPPED, MDI_STRAIGHT, MDI_STRAIGHT),
 	// SDS0 serves copper port 5. SDS1 serves the SFP+ cage.

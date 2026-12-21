@@ -19,7 +19,6 @@ __code const struct machine machine = {
     .reset_pin = GPIO_NA,
     .high_leds = { .mux =  LED_28_SYS | LED_29, .enable = LED_27 | LED_28_SYS | LED_29 },
     .port_led_set = { 0, 0, 0, 3, 0, 0, 2, 2, 3},
-    .mac_flash_offset = 0x1FC000,
     .led_sets = {
         { /* RJ45 Ports 3-4 (normal wiring): Green */
             LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,

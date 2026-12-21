@@ -30,7 +30,6 @@ __code const struct machine machine = {
 		{0x000f017fUL, LEDS_10G | LEDS_LINK, LEDS_1G | LEDS_LINK, 0},
 	},
 	.led_mux_custom = 0,
-	.mac_flash_offset = 0,
 };
 
 // Preserve unrelated fields; reproduce the working reference's low LED pins.

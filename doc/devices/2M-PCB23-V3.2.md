@@ -30,7 +30,6 @@ Installed from the original firmware through its web interface with
 - RJ45 ports link at 2.5G; LEDs: orange at 2.5G, green below
 - SFP port: module detected with vendor/model/serial and DOM readings
   (temperature, Vcc, TX bias, TX/RX power), link up at 10G
-- factory MAC read from flash (0x1FC000)
 - reset button (GPIO48): held for more than 10 s it restores the default config
 
 ## Flash access

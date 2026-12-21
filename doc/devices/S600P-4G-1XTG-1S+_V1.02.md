@@ -11,7 +11,7 @@ make MACHINE=MOKERLINK_2G04210GSMX CI=1
 ```
 
 Ports 1–4 are 2.5 GbE RJ45. Port 5 is SFP+ on SDS1. Port 6 is 10GBASE-T
-on SDS0 with an RTL8261BE. The profile reads the factory MAC at `0x1fc000`.
+on SDS0 with an RTL8261BE.
 Back up the entire Flash before installation.
 
 ## Front-panel indicators

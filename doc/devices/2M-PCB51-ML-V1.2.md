@@ -53,7 +53,7 @@ GPIO48, active low (`gpio` while pressing it). Held for more than 3 s it restart
 
 ### Factory MAC
 
-The stock firmware keeps the label MAC in its own flash sector at `0x1FC000`, the model name at `0x1FD000` and its configuration at `0x1FE000`. RTLPlayground only reads the MAC (`mac_flash_offset`).
+The stock firmware keeps the label MAC in its own flash sector at `0x1FC000`, the model name at `0x1FD000` and its configuration at `0x1FE000`.
 
 ## Stock firmware
 
@@ -69,7 +69,7 @@ Tested on one device with this board definition:
 
 - RJ45 ports 1-8 match the front panel numbering; links at 2.5G and 1G, LEDs amber at 2.5G and green at 1G.
 - VLANs (untagged and tagged, per-port PVID), EEE off, saving the configuration, restart.
-- Reset button and factory MAC as described above.
+- Reset button as described above.
 - Updates over the web UI.
 
 Not tested:

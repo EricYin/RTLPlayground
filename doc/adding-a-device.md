@@ -228,9 +228,12 @@ Both normal builds and `machine_check` reject gaps and duplicate numbers.
 | `port_led_set[9]` | which LED set (0–3) each logical port uses |
 | `led_sets[4][4]` | Each port can have up to 4 GPIO output pins assigned. 4 sets of LEDs with 4 LED-conditions per set; the conditions define which GPIO pins become active for a port given a port link-state. Which LEDs are then enabled depends on the wiring of the pins to up to 3 LEDs for that port, which can make a logical combination of the 4 LED output-pins. |
 | `led_mux_custom` / `led_mux[28]` | `1` plus the 28 mux values when the stock LED muxing does not fit the board |
-| `mac_flash_offset` | flash offset of the factory MAC address, omit or `0` if the board does not store one |
 | `mdi_cfg` | RTL8372 copper pair polarity for physical ports 1–4, set with `MDI_CFG()`. Omit for the default `0xc`. |
 | `gpio_exp` | a PCA9555-style I2C GPIO expander, see below; omit if the board has none |
+
+All targets derive the default management MAC from the chip UUID and lot
+number. Omit factory MAC offsets when importing a board. A startup `mac`
+command overrides the generated address.
 
 The port LED switch controls pads 0–27, including SFP indicators. A single
 SYS or PWR lamp stays on during normal operation. If the product has both

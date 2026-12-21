@@ -64,9 +64,7 @@ speeds and the link/activity blink now share that single slot.
 Retail units carry a cFeon `Q80C-104HIP` (EN25Q80C, 8 Mbit / 1 MB) on the back
 side, and the board has a second, unpopulated SOIC-8 footprint.
 
-This is an unmanaged device and the stock firmware stores no factory MAC, so
-`mac_flash_offset` is `0` and the address is derived from the chip UUID (locally
-administered, `06:` prefix), stable per unit.
+The default management MAC is derived from the chip UUID and lot number.
 
 ### Device
 

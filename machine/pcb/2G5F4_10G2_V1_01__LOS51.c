@@ -39,5 +39,4 @@ __code const struct machine machine = {
 		},
 	},
 	.led_mux_custom = 0,
-	.mac_flash_offset = 0,
 };

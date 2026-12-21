@@ -47,9 +47,7 @@ green lamp covering 1G, 2.5G and 10G.
 
 ### Flash
 
-The board has no factory MAC: this is an unmanaged device and the stock firmware
-stores none, so `mac_flash_offset` is left at `0` and the address is derived from
-the chip UUID (locally administered, `06:` prefix), stable per unit.
+The default management MAC is derived from the chip UUID and lot number.
 
 ### PCB overview
 
