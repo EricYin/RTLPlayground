@@ -2737,9 +2737,10 @@ void cmd_parser(void) __banked
 			}
 			write_char('\n');
 		} else if (cmd_compare(0, "l2")) {
-			if (cmd_compare(1, "forget"))
-				port_l2_forget();
-			else if (cmd_compare(1, "aging"))
+			if (cmd_compare(1, "forget")) {
+				if (!port_l2_forget())
+					table_timeout();
+			} else if (cmd_compare(1, "aging"))
 				parse_l2_aging();
 			else if (cmd_compare(1, "static"))
 				parse_static_l2();
