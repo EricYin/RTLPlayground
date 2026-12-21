@@ -2,6 +2,7 @@
 #define _RTL837X_DHCP_SNOOP_H_
 
 #include "stdint.h"
+#include "stdbool.h"
 
 #define DHCP_SNOOP_RULE_DROP	64
 #define DHCP_SNOOP_RULE_SERVER	65
@@ -32,7 +33,7 @@ extern __xdata uint8_t  dhcp_snoop_on;
 extern __xdata uint16_t dhcp_snoop_trust;
 extern __xdata struct dhcp_binding dhcp_bind[DHCP_BIND_MAX];
 
-void dhcp_snoop_apply(void) __banked;
+bool dhcp_snoop_apply(void) __banked;
 void dhcp_snoop_in(void) __banked;
 void dhcp_snoop_tick(void) __banked;
 void dhcp_snoop_show(void) __banked;

@@ -716,9 +716,11 @@ static uint8_t acl_rule_cmd(void)
 	acl_rn = acl_num - 1;
 	acl_w = 2;
 	if (cmd_words_len == 3 && acl_eq("off")) {
-		acl_rule_clear(acl_rn);
+		if (!acl_rule_clear(acl_rn))
+			goto timeout;
 		while (++acl_rn < ACL_RULES && acl_rule_is_and(acl_rn)) {
-			acl_rule_clear(acl_rn);
+			if (!acl_rule_clear(acl_rn))
+				goto timeout;
 			print_string("acl: rule ");
 			itoa(acl_rn + 1);
 			print_string(" joined to it with and is removed too\n");
@@ -771,7 +773,13 @@ static uint8_t acl_rule_cmd(void)
 		print_string("acl: these fields share no template, continue with acl <n+1> and ...\n");
 	else if (acl_r == ACL_ERR_RANGE)
 		print_string("acl: no free range entry\n");
+	else if (acl_r == ACL_ERR_TIMEOUT)
+		goto timeout;
 	return !acl_r;
+timeout:
+	err_status = ERR_TABLE_TIMEOUT;
+	print_string("Error: Switch table timed out\n");
+	return 1;
 }
 
 static void acl_print_reg(void)

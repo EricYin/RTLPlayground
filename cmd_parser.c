@@ -988,8 +988,11 @@ void parse_acl(void)
 {
 	uint16_t previous = acl_unmatch_drop;
 	acl_cmd();
-	if (dhcp_snoop_on && previous != acl_unmatch_drop)
-		dhcp_snoop_apply();
+	if (dhcp_snoop_on && previous != acl_unmatch_drop && !dhcp_snoop_apply()) {
+		acl_unmatch_drop = previous;
+		acl_unmatch_set();
+		table_timeout();
+	}
 }
 
 
@@ -1020,6 +1023,9 @@ static void parse_dhcpd(void)
 
 void parse_dhcp_snooping(void)
 {
+	static __xdata uint8_t enabled;
+	static __xdata uint16_t trusted;
+
 	if (cmd_words_len < 2 || !cmd_compare(1, "snooping"))
 		goto err;
 	if (cmd_words_len == 2) {
@@ -1033,6 +1039,8 @@ void parse_dhcp_snooping(void)
 		write_char('\n');
 		return;
 	}
+	enabled = dhcp_snoop_on;
+	trusted = dhcp_snoop_trust;
 	if (cmd_words_len == 3 && cmd_compare(2, "on")) {
 		dhcp_snoop_on = 1;
 		if (save_cmd && !dhcp_snoop_trust)
@@ -1055,7 +1063,11 @@ void parse_dhcp_snooping(void)
 	} else {
 		goto err;
 	}
-	dhcp_snoop_apply();
+	if (!dhcp_snoop_apply()) {
+		dhcp_snoop_on = enabled;
+		dhcp_snoop_trust = trusted;
+		table_timeout();
+	}
 	return;
 err:
 	cmd_error("dhcp snooping [on | off | binding | trust (none | <port>...)]\n");

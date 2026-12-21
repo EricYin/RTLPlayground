@@ -2,6 +2,7 @@
 #define _RTL837X_ACL_H_
 
 #include "stdint.h"
+#include "stdbool.h"
 
 #define ACL_RULES		64
 #define ACL_HW_RULES		96
@@ -85,6 +86,8 @@
 
 #define ACL_ERR_TEMPLATE	1
 #define ACL_ERR_RANGE		2
+#define ACL_ERR_TIMEOUT		3
+#define ACL_INCOMPLETE		0xff
 
 struct acl_rule_entry {
 	uint16_t field[8];	/* template fields 0-7 */
@@ -142,7 +145,7 @@ void acl_match_begin(void) __banked;
 void acl_match_key(uint8_t ft) __banked __reentrant;
 uint8_t acl_match_range(uint8_t key) __banked;
 uint8_t acl_rule_set(uint8_t idx) __banked __reentrant;
-void acl_rule_clear(uint8_t idx) __banked __reentrant;
+bool acl_rule_clear(uint8_t idx) __banked __reentrant;
 uint8_t acl_rule_is_and(uint8_t idx) __banked;
 void acl_unmatch_set(void) __banked;
 void acl_meter_define(uint8_t meter) __banked;

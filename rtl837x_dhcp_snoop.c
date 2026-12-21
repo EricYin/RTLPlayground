@@ -87,13 +87,10 @@ static void ds_save_hostname(void)
 	}
 }
 
-static void ds_rule(uint8_t index, __xdata uint16_t destination)
+static bool ds_rule(uint8_t index, __xdata uint16_t destination)
 {
-	if (!ds_in) {
-		if (ACL_IS_USED(index))
-			acl_rule_clear(index);
-		return;
-	}
+	if (!ds_in)
+		return (!ACL_IS_USED(index) && acl_rule_tmpl[index] != ACL_INCOMPLETE) || acl_rule_clear(index);
 	acl_match_begin();
 	acl_info_v = ACL_L3_IPV4 | ACL_L4_UDP;
 	acl_info_m = ACL_INFO_L3 | ACL_INFO_L4;
@@ -105,38 +102,45 @@ static void ds_rule(uint8_t index, __xdata uint16_t destination)
 	acl_in_pmask = ds_in;
 	acl_act.fwd_qos = ds_fwd;
 	acl_ctrl = ACL_ACT_FWD;
-	acl_rule_set(index);
+	return !acl_rule_set(index);
 }
 
-void dhcp_snoop_apply(void) __banked
+bool dhcp_snoop_apply(void) __banked
 {
 	ds_trusted = dhcp_snoop_trust & MACHINE_PORT_MASK;
 	ds_untrusted = MACHINE_PORT_MASK & ~ds_trusted;
 
-	ds_active = dhcp_snoop_on && ds_trusted && ds_untrusted;
-	if (!ds_active) {
-		acl_rule_clear(DHCP_SNOOP_RULE_DROP);
-		acl_rule_clear(DHCP_SNOOP_RULE_SERVER);
-		acl_rule_clear(DHCP_SNOOP_RULE_CLIENT);
-		acl_rule_clear(DHCP_SNOOP_RULE_RELAY_DROP);
+	if (!dhcp_snoop_on || !ds_trusted || !ds_untrusted) {
+		if (!acl_rule_clear(DHCP_SNOOP_RULE_DROP) ||
+		    !acl_rule_clear(DHCP_SNOOP_RULE_SERVER) ||
+		    !acl_rule_clear(DHCP_SNOOP_RULE_CLIENT) ||
+		    !acl_rule_clear(DHCP_SNOOP_RULE_RELAY_DROP))
+			return false;
+		ds_active = 0;
 		for (ds_j = 0; ds_j < DHCP_BIND_MAX; ds_j++)
 			dhcp_bind[ds_j].state = DHCP_BIND_FREE;
-		return;
+		return true;
 	}
 	ds_sport = DHCP_SERVER_PORT;
 	ds_in = ds_untrusted;
 	ds_fwd = DS_FWD_DROP;
-	ds_rule(DHCP_SNOOP_RULE_DROP, DHCP_CLIENT_PORT);
-	ds_rule(DHCP_SNOOP_RULE_RELAY_DROP, DHCP_SERVER_PORT);
+	if (!ds_rule(DHCP_SNOOP_RULE_DROP, DHCP_CLIENT_PORT))
+		return false;
+	if (!ds_rule(DHCP_SNOOP_RULE_RELAY_DROP, DHCP_SERVER_PORT))
+		return false;
 
 	/* A copy is also an ACL match. Keep the user's default drop on these ports. */
 	ds_in = ds_trusted & ~acl_unmatch_drop;
 	ds_fwd = DS_FWD_COPY_CPU;
-	ds_rule(DHCP_SNOOP_RULE_SERVER, DHCP_CLIENT_PORT);
+	if (!ds_rule(DHCP_SNOOP_RULE_SERVER, DHCP_CLIENT_PORT))
+		return false;
 
 	ds_sport = DHCP_CLIENT_PORT;
 	ds_in = ds_untrusted & ~acl_unmatch_drop;
-	ds_rule(DHCP_SNOOP_RULE_CLIENT, DHCP_SERVER_PORT);
+	if (!ds_rule(DHCP_SNOOP_RULE_CLIENT, DHCP_SERVER_PORT))
+		return false;
+	ds_active = 1;
+	return true;
 }
 
 static uint8_t ds_parse(void)

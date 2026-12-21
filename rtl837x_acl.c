@@ -3,6 +3,7 @@
 #include "rtl837x_sfr.h"
 #include "rtl837x_regs.h"
 #include "rtl837x_acl.h"
+#include "rtl837x_port.h"
 
 #pragma codeseg BANK3
 #pragma constseg BANK3
@@ -85,31 +86,24 @@ void acl_reg(void) __banked
 	REG_WRITE(acl_ra, p[3], p[2], p[1], p[0]);
 }
 
-static void acl_tbl_wait(void)
-{
-	uint8_t guard = 0;
-	do {
-		reg_read_m(RTL837X_TBL_CTRL);
-	} while ((sfr_data[3] & TBL_EXECUTE) && ++guard);
-}
-
-static void acl_tbl_write(uint8_t sel, uint8_t words, uint8_t addr, __xdata void *src) __reentrant
+static bool acl_tbl_write(uint8_t sel, uint8_t words, uint8_t addr, __xdata void *src) __reentrant
 {
 	__xdata uint8_t *p = src;
 	uint8_t i;
 
-	acl_tbl_wait();
+	if (!port_table_ready())
+		return false;
 	for (i = 0; i < words; i++, p += 4)
 		REG_WRITE(RTL837x_TBL_DATA_IN_A + (i << 2), p[3], p[2], p[1], p[0]);
 	REG_WRITE(RTL837X_TBL_CTRL, 0, addr, sel, TBL_WRITE | TBL_EXECUTE);
-	acl_tbl_wait();
+	return port_table_ready();
 }
 
-static void acl_entry_write(uint8_t idx, __xdata struct acl_rule_entry *x,
+static bool acl_entry_write(uint8_t idx, __xdata struct acl_rule_entry *x,
 			    __xdata struct acl_rule_entry *y) __reentrant
 {
-	acl_tbl_write(TBL_ACL_RULE, ACL_RULE_WORDS, idx, x);
-	acl_tbl_write(TBL_ACL_RULE, ACL_RULE_WORDS, ACL_TBL_Y | idx, y);
+	return acl_tbl_write(TBL_ACL_RULE, ACL_RULE_WORDS, idx, x) &&
+	       acl_tbl_write(TBL_ACL_RULE, ACL_RULE_WORDS, ACL_TBL_Y | idx, y);
 }
 
 static uint8_t acl_any(void)
@@ -385,8 +379,10 @@ uint8_t acl_rule_set(uint8_t idx) __banked __reentrant
 found:
 	if (!acl_range_check(idx, tmpl))
 		return ACL_ERR_RANGE;
-	if (ACL_IS_USED(idx))
-		acl_rule_clear(idx);
+	if (!port_table_ready())
+		return ACL_ERR_TIMEOUT;
+	if ((ACL_IS_USED(idx) || acl_rule_tmpl[idx] == ACL_INCOMPLETE) && !acl_rule_clear(idx))
+		return ACL_ERR_TIMEOUT;
 
 	if (!acl_any()) {
 		for (i = 0; i < ACL_TEMPLATES; i++) {
@@ -399,9 +395,14 @@ found:
 	if (!acl_encode(idx, tmpl))
 		return ACL_ERR_RANGE;
 
-	acl_tbl_write(TBL_ACL_ACT, ACL_ACT_WORDS, idx, &acl_act);
+	/* An issued transfer can finish after timeout. Keep ranges reserved
+	 * until a subsequent clear or replacement confirms the slot is empty. */
+	acl_rule_tmpl[idx] = ACL_INCOMPLETE;
+	if (!acl_tbl_write(TBL_ACL_ACT, ACL_ACT_WORDS, idx, &acl_act))
+		return ACL_ERR_TIMEOUT;
 	REG_SET(RTL837X_ACL_ACT_CTRL + (idx << 2), acl_ctrl);
-	acl_entry_write(idx, &acl_x, &acl_y);
+	if (!acl_entry_write(idx, &acl_x, &acl_y))
+		return ACL_ERR_TIMEOUT;
 
 	ACL_SET_USED(idx);
 	acl_rule_tmpl[idx] = tmpl;
@@ -411,14 +412,17 @@ found:
 	return 0;
 }
 
-void acl_rule_clear(uint8_t idx) __banked __reentrant
+bool acl_rule_clear(uint8_t idx) __banked __reentrant
 {
-	acl_entry_write(idx, &acl_zero, &acl_zero);
-	acl_tbl_write(TBL_ACL_ACT, ACL_ACT_WORDS, idx, &acl_zero);
+	if (!acl_entry_write(idx, &acl_zero, &acl_zero) ||
+	    !acl_tbl_write(TBL_ACL_ACT, ACL_ACT_WORDS, idx, &acl_zero))
+		return false;
 	REG_SET(RTL837X_ACL_ACT_CTRL + (idx << 2), ACL_ACT_CTRL_OFF);
 	ACL_CLR_USED(idx);
+	acl_rule_tmpl[idx] = 0;
 	acl_range_free(idx);
 	acl_ports_update();
+	return true;
 }
 
 void acl_unmatch_set(void) __banked
