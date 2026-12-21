@@ -462,6 +462,7 @@ class Handler(SimpleHTTPRequestHandler):
         global state
         
         lagNum = int(pieces[1]) - 1   # convert to internal index
+        current_hash = state["lags"][lagNum]["hash"]
         delete = lacp = False         # default setup a static lag
         if not pieces[2].isdigit():   # got a command
             delete = pieces[2]=="d"   # delete lag
@@ -480,7 +481,7 @@ class Handler(SimpleHTTPRequestHandler):
         if delete:
             # reset global LAG & LACP data to return in lag.json
             state["lacp"][lagNum] = {"cfg":[],"aggValid":0,"agg":"000000000000","members":[]}
-            state["lags"][lagNum] = {"lagNum":lagNum,"type":"static","members":[],"hash":"3f"}
+            state["lags"][lagNum] = {"lagNum":lagNum,"type":"static","members":[],"hash":current_hash}
 
             # check if LACP is still to be active
             state["lacp_enabled"] = any([l["aggValid"] for l in state["lacp"]])
@@ -495,7 +496,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "active_members":[],
                 "valid": False,
                 "aggregator":"000000000000",
-                "hash":"7e"
+                "hash":current_hash
             }
             for port in ports:
               
@@ -508,7 +509,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "lagNum": lagNum,
                 "type":"static",
                 "members":ports,
-                "hash":"3f"
+                "hash":current_hash
             }
             result = f'port_lag_members_set, lag: {lagNum:02x}, members: 0x{bitmask:04x}'
         self._update_lacp_ports()

@@ -57,24 +57,19 @@ For testing the following commands are provided on the serial console:
 > lag show
   Shows information on all 4 lags
 
-> laghash 0 [hash1] [hash2]...
+> laghash <1-4> <hash1> [hash2]...
   Uses the given packet properties when hashing the packet to select the link
   Names for the hashes are spa, smac, dmac, sip, dip, sport, dport
 ```
-When a lag is creates, by default the hash is based on smac, dmac, sip, dip, sport, dport. When you
-use your own hash settings, make sure that the hash always uses both the source and destination
-property of the packet, as otherwise pakets will not be routed symmetrically.
+The default hash uses smac, dmac, sip, dip, sport and dport. Select matching
+source and destination properties for symmetric hashing. Removing members
+preserves the chosen fields, including an explicit selection of `0x3f`.
 
 ## LAG configuration via the Web Interface
-In the web-interface select Link Aggregation in the left navigation panel. The page will look like this:
-![Alt text](images/LAG_config.png?raw=true "Link Aggregation Web-Page")
-Each of th 4 LAGs is configured separately. After the web-page has loaded, the current configuration
-can be edited by clicking on the port-images to include that port or exclude it from a LAG.
-When pressing on the Create/Update button, the LAG will be automatically created if not yet done, or
-updated. If a lage is updated to not having any members, then it is effectively deleted.
 
-All LAGs are created with the default hash-function (see above). This currently cannot be changed
-from the Web.
+Open Link Control, choose one of the four groups and select static aggregation
+or LACP. Select the member ports and hash fields, then apply the changes.
+Clear all members and confirm to delete the group.
 
 ## A Test using a single Linux Desktop
 The following is a simple test using 2 RTL 2.5 GBit switches with at least 1 SFP+-port each. You

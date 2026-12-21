@@ -84,6 +84,7 @@ void port_mirror_set(uint8_t port, __xdata uint16_t rx_pmask, __xdata uint16_t t
 void port_mirror_del(void) __banked
 {
 	REG_SET(RTL837x_MIRROR_CTRL, 0);
+	REG_SET(RTL837x_MIRROR_CONF, 0);
 }
 
 
@@ -1090,6 +1091,9 @@ uint8_t port_lag_of(uint8_t port) __banked
 }
 
 
+/* 0x3f is both the power-on value and a valid explicit selection. */
+static __xdata uint8_t lag_hash_configured;
+
 /*
  * Configure LAGs
  * Sets the members via port bitmask of a given Link Aggregation Group
@@ -1105,10 +1109,12 @@ void port_lag_members_set(__xdata uint8_t lag, __xdata uint16_t members) __banke
 		print_string("Link aggregation group out of range\n");
 		return;
 	}
-	reg_read_m(RTL837X_TRK_HASH_CTRL_BASE + (lag << 2));
-	if (!(sfr_data[0] | sfr_data[1] | sfr_data[2])
-	    && (sfr_data[3] == LAG_HASH_RESET || sfr_data[3] == 0))
-		REG_SET(RTL837X_TRK_HASH_CTRL_BASE + (lag << 2), LAG_HASH_DEFAULT);
+	if (members && !(lag_hash_configured & (1 << lag))) {
+		reg_read_m(RTL837X_TRK_HASH_CTRL_BASE + (lag << 2));
+		if (!(sfr_data[0] | sfr_data[1] | sfr_data[2])
+		    && (sfr_data[3] == LAG_HASH_RESET || sfr_data[3] == 0))
+			REG_SET(RTL837X_TRK_HASH_CTRL_BASE + (lag << 2), LAG_HASH_DEFAULT);
+	}
 	REG_WRITE(RTL837X_TRK_MBR_CTRL_BASE + (lag << 2), 0, 0, members >> 8, members & 0xff);
 }
 
@@ -1126,6 +1132,7 @@ void port_lag_hash_set(__xdata uint8_t lag, __xdata uint8_t hash_bits) __banked
 		return;
 	}
 	REG_WRITE(RTL837X_TRK_HASH_CTRL_BASE + (lag << 2), 0, 0, 0, hash_bits);
+	lag_hash_configured |= 1 << lag;
 }
 
 void print_port_ingress_filter_mode(vlan_ingress_mode_t mode) __banked

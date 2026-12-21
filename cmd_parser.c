@@ -939,7 +939,7 @@ void parse_lag_hash(void)
 	port_lag_hash_set(group, hash);
 	return;
 err:
-	cmd_error("laghash <1-4> [smac|dmac|sip|dip|sport|dport]\n");
+	cmd_error("laghash <1-4> [spa|smac|dmac|sip|dip|sport|dport]\n");
 }
 
 static __code const char * __code const sys_modes[] = { "off", "fast", "slow", "on" };
