@@ -1820,7 +1820,7 @@ void main(void)
 
 	early_boot_handle_button();
 
-	leds_control_init();
+	port_leds_init();
 #ifdef POE_RTL8238B
 	poe_startup_ports = UINT8_MAX;
 #endif

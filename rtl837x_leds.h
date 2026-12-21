@@ -25,7 +25,7 @@
 #include <stdbool.h>
 void leds_dump(void) __banked;
 void leds_setup(void) __banked;
-void leds_control_init(void) __banked;
+void port_leds_init(void) __banked;
 bool port_leds_enabled(void) __banked;
 void port_leds_set(bool enabled) __banked;
 

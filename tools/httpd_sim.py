@@ -291,10 +291,11 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/cmd":
             command = self._read_raw()
-            if command.strip() != "led":
-                state["cmd_history"].append(command)
             vprint(f"Received command: '{command}'")
-            response, missing = self.parse_cmd(command.strip())
+            try:
+                response, missing = self.parse_cmd(command)
+            except ValueError as error:
+                return self._send(400, f"Error: {error}\n".encode())
 
             if missing:
                 return self._send(501, f"httpd_sim: no handler for {' '.join(missing)}\n".encode())
@@ -379,9 +380,9 @@ class Handler(SimpleHTTPRequestHandler):
     def parse_cmd(self, cmdstring):
         response = bytearray()
         missing = []
-        for cmd in cmdstring.split("\n"):
-            pieces = cmd.split(" ")
-            if not pieces[0]:
+        for cmd in cmdstring.splitlines():
+            pieces = cmd.split()
+            if not pieces:
                 continue
             handler = self.get_parsers().get(pieces[0])
             if handler is None:
@@ -389,7 +390,9 @@ class Handler(SimpleHTTPRequestHandler):
                 missing.append(pieces[0])
                 continue
             result = handler(pieces)
-            if(result is not None):
+            if pieces != ["led"]:
+                state["cmd_history"].append(cmd.strip())
+            if result is not None:
                 response.extend(result)
                 response.extend(b"\n")
         return response, missing
@@ -588,7 +591,7 @@ class Handler(SimpleHTTPRequestHandler):
         if len(pieces) == 3 and pieces[1] == "ports" and pieces[2] in ("on", "off"):
             state["port_leds"] = pieces[2] == "on"
             return b"OK"
-        return b"Usage: led [ports on|off]"
+        raise ValueError("led [ports on|off]")
 
     def _parse_reboot(self, pieces):
         if pieces == ["reboot", "schedule"]:

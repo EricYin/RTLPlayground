@@ -1,5 +1,5 @@
 /*
- * This is a driver implementation for the IGMP features for the RTL827x platform
+ * RTL837x LED setup and port indicators
  * This code is in the Public Domain
  */
 
@@ -26,27 +26,27 @@ extern __xdata uint8_t sfr_data[4];
 
 // LED_GLB_IO_EN bits 0–27 drive port LEDs, including the SFP cages.
 // Leave SYS, RLDP and global control bits 28–31 untouched.
-#define PORT_LED_MASK 0x0f
+#define PORT_LED_HIGH_MASK 0x0f
 static __xdata uint8_t led_pad_defaults[4];
 
-void leds_control_init(void) __banked
+void port_leds_init(void) __banked
 {
 	reg_read_m(RTL837X_REG_LED_GLB_IO_EN);
-	led_pad_defaults[0] = sfr_data[0] & PORT_LED_MASK;
-	for (uint8_t i = 1; i < 4; i++)
+	for (uint8_t i = 0; i < 4; i++)
 		led_pad_defaults[i] = sfr_data[i];
+	led_pad_defaults[0] &= PORT_LED_HIGH_MASK;
 }
 
 bool port_leds_enabled(void) __banked
 {
 	reg_read_m(RTL837X_REG_LED_GLB_IO_EN);
-	return (sfr_data[0] & PORT_LED_MASK) || sfr_data[1] || sfr_data[2] || sfr_data[3];
+	return (sfr_data[0] & PORT_LED_HIGH_MASK) || sfr_data[1] || sfr_data[2] || sfr_data[3];
 }
 
 void port_leds_set(bool enabled) __banked
 {
 	reg_read_m(RTL837X_REG_LED_GLB_IO_EN);
-	sfr_mask_data(3, PORT_LED_MASK, enabled ? led_pad_defaults[0] : 0);
+	sfr_mask_data(3, PORT_LED_HIGH_MASK, enabled ? led_pad_defaults[0] : 0);
 	for (uint8_t i = 1; i < 4; i++)
 		sfr_data[i] = enabled ? led_pad_defaults[i] : 0;
 	reg_write_m(RTL837X_REG_LED_GLB_IO_EN);
@@ -147,7 +147,7 @@ void leds_setup(void) __banked
 	sfr_data[3] = sfr_data[2] = sfr_data[1] = sfr_data[0] = 0;
 	reg_write_m(RTL837X_REG_LED3_0_SET1);
 	reg_write_m(RTL837X_REG_LED3_0_SET3);
-	__code const uint8_t * __xdata lptr = &machine.led_sets[0][0];
+	__code const uint8_t * __xdata lptr = (__code const uint8_t *)machine.led_sets;
 	for (__xdata uint8_t set = 0; set < 4; set++) {
 		sfr_data[0] = *(lptr + 5);
 		sfr_data[1] = *(lptr + 4);

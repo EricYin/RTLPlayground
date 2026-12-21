@@ -2748,7 +2748,7 @@ void cmd_parser(void) __banked
 			write_char('\n');
 		} else if (cmd_compare(0, "gpio")) {
 			print_gpio_status();
-		} else if (cmd_compare(0, "leds")) {
+		} else if (cmd_words_len == 1 && cmd_compare(0, "leds")) {
 			leds_dump();
 		} else if (cmd_compare(0, "led")) {
 			parse_led();
@@ -2857,7 +2857,7 @@ void cmd_parser(void) __banked
 #ifdef TELNET_CONSOLE
 		    !cmd_compare(0, "telnet") &&
 #endif
-		    !(cmd_words_len == 1 && cmd_compare(0, "led")) &&
+		    !(cmd_words_len == 1 && (cmd_compare(0, "led") || cmd_compare(0, "leds"))) &&
 		    !(cmd_words_len == 2 && (cmd_compare(0, "igmp") || cmd_compare(0, "mld")) &&
 		      (cmd_compare(1, "router") || cmd_compare(1, "status"))) &&
 		    !(cmd_words_len == 2 && cmd_compare(0, "igmp") && cmd_compare(1, "show")) &&

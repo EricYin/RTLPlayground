@@ -26,7 +26,12 @@ endpoints change device state. `/l2_del.json` deletes an L2 entry,
 `/cmd_log_clear` clears command history and `/reset` schedules a reboot.
 Avoid issuing these as read-only probes.
 
+## Port LEDs
 
+Send `led` in the body of an authenticated `POST /cmd` to read `ports on`
+or `ports off`. Use `led ports on` or `led ports off` to control the
+copper and SFP indicators together. Enabling them restores the board's
+original port mask. SYS and PWR follow the board settings.
 
 ## Factory reset
 
