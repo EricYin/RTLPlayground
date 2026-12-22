@@ -376,6 +376,19 @@ void table_unavailable(void) __banked
 			     "Content-Type: text/plain\r\n\r\nSwitch table timed out\n");
 }
 
+static void vlan_members_json(__xdata uint16_t members, __xdata uint16_t untagged)
+{
+	str_code_to_html(JSONQUOTE("untagged_members") ":[");
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		if (members & untagged & PORT_BIT(i))
+			json_add_array_uint_item(machine.log_to_phys_port[i]);
+
+	str_code_to_html("]," JSONQUOTE("tagged_members") ":[");
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		if (members & ~untagged & PORT_BIT(i))
+			json_add_array_uint_item(machine.log_to_phys_port[i]);
+}
+
 bool send_vlan(uint16_t vlan)
 {
 	if (!vlan || vlan >= 4095)
@@ -392,19 +405,10 @@ bool send_vlan(uint16_t vlan)
 
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	dbg_string("sending VLAN\n");
-	str_code_to_html("{" JSONQUOTE("untagged_members") ":[");
-
 	__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
 	__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
-		if (members & untagged & PORT_BIT(i))
-			json_add_array_uint_item(machine.log_to_phys_port[i]);
-
-	str_code_to_html("]," JSONQUOTE("tagged_members") ":[");
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
-		if (members & ~untagged & PORT_BIT(i))
-			json_add_array_uint_item(machine.log_to_phys_port[i]);
-
+	char_to_html('{');
+	vlan_members_json(members, untagged);
 	str_code_to_html("]," JSONQUOTE("name") ":\"");
 	__xdata uint16_t n = vlan_name(vlan);
 	if (n != 0xffff)
@@ -1334,7 +1338,7 @@ void send_vlanlist(uint16_t start)
 	str_code_to_html("," JSONQUOTE("vlan") ":[");
 
 	for (i = start; i < 4095; i++) {
-		if (vlan_get(i) < 0) {
+		if (vlan_get_configured(i) < 0) {
 			table_unavailable();
 			return;
 		}
@@ -1359,6 +1363,11 @@ void send_vlanlist(uint16_t start)
 		}
 
 		char_to_html('"');
+		char_to_html(',');
+		__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
+		__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
+		vlan_members_json(members, untagged);
+		char_to_html(']');
 		char_to_html('}');
 
 	}

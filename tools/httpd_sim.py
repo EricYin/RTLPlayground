@@ -821,7 +821,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _api_vlanlist(self):
         return {"mgmt": state["mgmt_vlan"], "vlan": [
-            {"id": vid, "name": vlan["name"]} for vid, vlan in sorted(state["vlans"].items())
+            {"id": vid, "name": vlan["name"],
+             "untagged_members": vlan["untagged_members"],
+             "tagged_members": vlan["tagged_members"]}
+            for vid, vlan in sorted(state["vlans"].items())
         ]}
 
     def _api_vlan(self, query):

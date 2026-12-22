@@ -96,6 +96,9 @@ static void t_vlan(void)
 	CHECK(has("\"name\":\"lab\""), "name comes from the name table");
 	CHECK(has("\"pvid\":[1,3]"), "pvid array has ports 1 and 3, not 5");
 	CHECK(balanced(), "valid JSON");
+	send_vlanlist(10);
+	CHECK(has("\"id\":10,\"name\":\"lab\",\"untagged_members\":[1,5],\"tagged_members\":[3]"),
+	      "VLAN list membership matches the per-VLAN endpoint");
 }
 
 static void t_vlanlist(void)
@@ -110,10 +113,12 @@ static void t_vlanlist(void)
 	management_vlan = 10;
 	send_vlanlist(1);
 	CHECK(has("\"mgmt\":10"), "management VLAN");
-	CHECK(has("{\"id\":10,\"name\":\"lab\"}"), "VLAN 10 with its name");
-	CHECK(has("{\"id\":20,\"name\":\"\"}"), "VLAN 20 without a name");
-	CHECK(has("{\"id\":4094,\"name\":\"top\"}"), "VLAN 4094 is the last one listed");
-	CHECK(count("\"id\":") == 3, "and nothing else");
+	CHECK(has("\"id\":10,\"name\":\"lab\""), "VLAN 10 with its name");
+	CHECK(has("\"untagged_members\":["), "VLAN pages include untagged member ports");
+	CHECK(has("\"tagged_members\":["), "VLAN pages include tagged member ports");
+	CHECK(has("\"id\":20,\"name\":\"\""), "VLAN 20 without a name");
+	CHECK(has("\"id\":4094,\"name\":\"top\""), "VLAN 4094 is the last one listed");
+	CHECK(count("\"id\":") == 3, "all VLAN entries are present");
 	CHECK(balanced(), "valid JSON");
 	vlan_delete(20);
 	send_vlanlist(1);
@@ -121,7 +126,7 @@ static void t_vlanlist(void)
 	/* A full response continues at the first valid VID that did not fit. */
 	hw_reset(); vlan_names[0] = 0;
 	for (uint16_t vid = 1; vid <= 4094; vid++)
-		make_vlan(vid, 1, 0);
+		make_vlan(vid, 0x01ff, 0x0101);
 	uint16_t start = 1;
 	while (start <= 4094) {
 		send_vlanlist(start);

@@ -2209,14 +2209,11 @@ async function dashLoadVlans() {
     var ticket = tabTicket("dash");
     var list = await getVlans();
     var ports = [];
-    for (var entry of list.vlan) {
+    for (var vlan of list.vlan) {
         if (!tabTicketCurrent(ticket)) return;
-        var vlan = await getJSON("/vlan.json?vid=" + entry.id).catch(function() { return null; });
-        if (!tabTicketCurrent(ticket)) return;
-        if (!vlan) continue;
         vlan.untagged_members.concat(vlan.tagged_members).forEach(function(port) {
             if (!ports[port]) ports[port] = [];
-            ports[port].push(entry.id);
+            ports[port].push(vlan.id);
         });
     }
     dashVlans = ports;
