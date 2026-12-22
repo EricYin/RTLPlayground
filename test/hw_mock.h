@@ -73,5 +73,6 @@ struct hw_i2c_xfer {
 };
 int                       hw_i2c_count(void);
 const struct hw_i2c_xfer *hw_i2c_at(int n);
+void                      hw_i2c_stuck(bool stuck);
 
 #endif /* TEST_HW_MOCK_H */

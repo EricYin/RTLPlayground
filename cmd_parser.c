@@ -2578,7 +2578,10 @@ void cmd_parser(void) __banked
 			reset_chip();
 		} else if (cmd_compare(0, "factory-reset")) {
 			print_string("\nFACTORY RESET\n\n");
-			flash_default_config();
+			if (!flash_default_config()) {
+				print_string("Flash controller timeout; factory reset aborted\n");
+				return;
+			}
 			reset_chip();
 		} else if (cmd_compare(0, "sfp")) {
 			parse_sfp();
@@ -2592,18 +2595,28 @@ void cmd_parser(void) __banked
 				print_string("Region 1: ");
 				flash_region.addr = 0x0001000;
 				flash_region.len = 40;
-				flash_read_security();
+				if (!flash_read_security_checked()) {
+					print_string("Flash controller timeout.\n");
+					return;
+				}
 				print_string("\nRegion 2: ");
 				flash_region.addr = 0x0002000;
 				flash_region.len = 40;
-				flash_read_security();
+				if (!flash_read_security_checked()) {
+					print_string("Flash controller timeout.\n");
+					return;
+				}
 				print_string("\nRegion 3: ");
 				flash_region.addr = 0x0003000;
 				flash_region.len = 40;
-				flash_read_security();
+				if (!flash_read_security_checked()) {
+					print_string("Flash controller timeout.\n");
+					return;
+				}
 			} else if (c == 'j') {
 				print_string("\nJEDEC ID\n");
-				flash_read_jedecid();
+				if (!flash_read_jedecid_checked())
+					print_string("Flash controller timeout.\n");
 			} else if (c == 'u') {
 				print_string("\nUNIQUE ID (note: only 4 bytes are likely correct here!)\n");
 				flash_read_uid();
@@ -3002,7 +3015,10 @@ void execute_config(void) __banked
 	do {
 		flash_region.addr = pos;
 		flash_region.len = FLASH_READ_BURST_SIZE;
-		flash_read_bulk(flash_buf);
+		if (!flash_read_bulk_checked(flash_buf)) {
+			print_string("ERROR: flash controller timeout while reading configuration\n");
+			return;
+		}
 
 		__xdata uint8_t cfg_idx = 0;
 		uint8_t c = 0;

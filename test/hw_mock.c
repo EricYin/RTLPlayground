@@ -48,6 +48,7 @@ static uint32_t      acl_act_tbl[128][3];
 static struct { bool used; uint8_t bus, addr, regs[256]; } i2c_devs[HW_I2C_DEVS];
 static struct hw_i2c_xfer i2c_log[HW_I2C_LOG];
 static int                i2c_n;
+static bool               i2c_is_stuck;
 
 void hw_reset(void)
 {
@@ -60,6 +61,7 @@ void hw_reset(void)
 	memset(sfr_data, 0, sizeof(sfr_data));
 	memset(i2c_devs, 0, sizeof(i2c_devs));
 	i2c_n = 0;
+	i2c_is_stuck = false;
 	hw_reads = hw_writes = 0;
 }
 
@@ -82,6 +84,7 @@ uint8_t *hw_i2c_dev(uint8_t bus, uint8_t addr)
 
 int                       hw_i2c_count(void) { return i2c_n; }
 const struct hw_i2c_xfer *hw_i2c_at(int n)   { return &i2c_log[n]; }
+void                      hw_i2c_stuck(bool stuck) { i2c_is_stuck = stuck; }
 
 void     hw_reg_set(uint16_t addr, uint32_t v) { regfile[addr] = v; }
 uint32_t hw_reg_get(uint16_t addr)             { return regfile[addr]; }
@@ -325,6 +328,8 @@ static void i2c_exec(uint32_t ctrl)
 		memset(x, 0, sizeof(*x));
 		x->ctrl = ctrl; x->reg = reg; x->len = len; x->write = write;
 	}
+	if (i2c_is_stuck)
+		return;
 	if (!dev) {
 		regfile[RTL837X_REG_I2C_CTRL] = (ctrl & ~1u) | 0x2;
 		return;

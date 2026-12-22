@@ -1,5 +1,6 @@
 #include "8051.h"
 #include "stdint.h"
+#include "stdbool.h"
 
 // #define REGDBG 1
 // #define RXTXDBG 1
@@ -32,6 +33,28 @@ __xdata uint8_t dio_enabled;
 
 __code const uint8_t * __code const hex = "0123456789abcdef";
 
+#define FLASH_POLLS 0xffff
+
+static bool wait_flash_controller(void)
+{
+	uint16_t polls = FLASH_POLLS;
+	do {
+		if (!SFR_FLASH_EXEC_BUSY)
+			return true;
+	} while (--polls);
+	return false;
+}
+
+static bool wait_serial(void)
+{
+	uint16_t polls = FLASH_POLLS;
+	do {
+		if (TI)
+			return true;
+	} while (--polls);
+	return false;
+}
+
 void isr_timer0(void) __interrupt(1)
 {
 }
@@ -54,13 +77,13 @@ void isr_ext1(void) __interrupt(2)
 
 void write_char(char c)
 {
-	do {
-	} while (TI == 0);
+	if (!wait_serial())
+		return;
 	TI = 0;
 	if (c =='\n') {
 		SBUF = '\r';
-		do {
-		} while (TI == 0);
+		if (!wait_serial())
+			return;
 		TI = 0;
 	}
 	SBUF = c;
@@ -162,7 +185,7 @@ void flash_configure_mmio(void)
  * This configures fast single IO at 20.8 MHz when the CPU clock is at 20.8MHz
  * and 62.5MHz when the CPU clock is configured at 125MHz
  */
-void flash_init(uint8_t enable_dio)
+bool flash_init(uint8_t enable_dio)
 {
 	if (enable_dio) {
 		// Configure fast DIO via divider/DIO/SIOconfig = 4 and read-cmd being 0xbb (for mmio)
@@ -176,7 +199,8 @@ void flash_init(uint8_t enable_dio)
 		SFR_FLASH_CONF_DIV = 8;
 	}
 	// Test Controller Busy
-	while(SFR_FLASH_EXEC_BUSY);
+	if (!wait_flash_controller())
+		return false;
 
 	// Write 0 to status register
 	SFR_FLASH_DUMMYCYCLES = 8;
@@ -185,17 +209,20 @@ void flash_init(uint8_t enable_dio)
 	SFR_FLASH_CMD = 1;
 	SFR_FLASH_DATA0 = 0;
 	SFR_FLASH_EXEC_GO = 1;
-	while(SFR_FLASH_EXEC_BUSY);
+	if (!wait_flash_controller())
+		return false;
 
 	dio_enabled = enable_dio;
 	flash_configure_mmio();
+	return true;
 }
 
 
-uint8_t flash_read_status(void)
+static bool flash_read_status(uint8_t *status)
 {
 	// Test Controller Busy (we might call this directly after executing a command)
-	while(SFR_FLASH_EXEC_BUSY);
+	if (!wait_flash_controller())
+		return false;
 
 	// setup status read command
 	SFR_FLASH_TCONF = 0x11;
@@ -203,9 +230,24 @@ uint8_t flash_read_status(void)
 
 	// execute and wait for controller done
 	SFR_FLASH_EXEC_GO = 1;
-	while(SFR_FLASH_EXEC_BUSY);
+	if (!wait_flash_controller())
+		return false;
 
-	return SFR_FLASH_DATA0;
+	*status = SFR_FLASH_DATA0;
+	return true;
+}
+
+static bool flash_wait_ready(void)
+{
+	uint8_t status;
+	uint16_t polls = FLASH_POLLS;
+	do {
+		if (!flash_read_status(&status))
+			return false;
+		if (!(status & 1))
+			return true;
+	} while (--polls);
+	return false;
 }
 
 
@@ -213,12 +255,10 @@ uint8_t flash_read_status(void)
  * Reads bulk data of length len from the flash memory starging at address src
  * and writes the data into a buffer pointed to by dst in XMEM
  */
-void flash_read_bulk(__xdata uint8_t *dst, __xdata uint32_t src, uint16_t len)
+bool flash_read_bulk(__xdata uint8_t *dst, __xdata uint32_t src, uint16_t len)
 {
-	short status;
-	do {
-		status = flash_read_status();
-	} while (status & 0x1);
+	if (!flash_wait_ready())
+		return false;
 
 	// Set fast read mode
 	if (dio_enabled) {
@@ -239,32 +279,31 @@ void flash_read_bulk(__xdata uint8_t *dst, __xdata uint32_t src, uint16_t len)
 		src += 4;
 
 		SFR_FLASH_EXEC_GO = 1;
-		while(SFR_FLASH_EXEC_BUSY);
+		if (!wait_flash_controller())
+			return false;
 
 		*dst++ = SFR_FLASH_DATA0;
 		if (len == 1)
-			return;
+			return true;
 		*dst++ = SFR_FLASH_DATA8;
 		if (len == 2)
-			return;
+			return true;
 		*dst++ = SFR_FLASH_DATA16;
 		if (len == 3)
-			return;
+			return true;
 		*dst++ = SFR_FLASH_DATA24;
 
 		len -= 4;
 	}
+	return true;
 }
 
 
-void flash_write_enable(void)
+static bool flash_write_enable(void)
 {
-	short status;
-
 	// Wait until busy bit clear
-	do {
-		status = flash_read_status();
-	} while (status & 0x1);
+	if (!flash_wait_ready())
+		return false;
 // 	while (flash_read_status() & 0x1);
 
 	SFR_FLASH_TCONF = 0x18;
@@ -273,17 +312,26 @@ void flash_write_enable(void)
 	SFR_FLASH_MODEB = 0;
 
 	SFR_FLASH_EXEC_GO = 1;
+	if (!wait_flash_controller())
+		return false;
 	// Wait for write status enabled
+	uint8_t status;
+	uint16_t polls = FLASH_POLLS;
 	do {
-		status = flash_read_status();
-	} while (!(status & 0x2));
+		if (!flash_read_status(&status))
+			return false;
+		if (status & 0x2)
+			return true;
+	} while (--polls);
+	return false;
 }
 
 
 // Erases the 4k sector in which the address lies
-void flash_sector_erase(uint32_t addr)
+static bool flash_sector_erase(uint32_t addr)
 {
-	flash_write_enable();
+	if (!flash_write_enable())
+		return false;
 	SFR_FLASH_TCONF = 8;
 	SFR_FLASH_CMD = 0x20;
 
@@ -292,19 +340,21 @@ void flash_sector_erase(uint32_t addr)
 	SFR_FLASH_ADDR0 = addr;
 
 	SFR_FLASH_EXEC_GO = 1;
-	while (flash_read_status() & 0x1);
+	if (!wait_flash_controller() || !flash_wait_ready())
+		return false;
 
 	flash_configure_mmio();
-
+	return true;
 }
 
 
-void flash_write_bytes(__xdata uint32_t addr, __xdata uint8_t *ptr, uint16_t len)
+static bool flash_write_bytes(__xdata uint32_t addr, __xdata uint8_t *ptr, uint16_t len)
 {
 	uint8_t exit_loop = 0;
 
 	while(1) {
-		flash_write_enable();
+		if (!flash_write_enable())
+			return false;
 		SFR_FLASH_CMD = 2;
 		SFR_FLASH_TCONF = 0x40 | 8 | 4; // Bytes written is 4, 8 enables write, 0x40 is unknown
 		// Last transfer?
@@ -329,18 +379,24 @@ void flash_write_bytes(__xdata uint32_t addr, __xdata uint8_t *ptr, uint16_t len
 		addr += 4;
 	}
 
-	while (flash_read_status() & 0x1);
+	if (!wait_flash_controller() || !flash_wait_ready())
+		return false;
 	flash_configure_mmio();
+	return true;
 }
 
 
-void reg_write(uint16_t reg_addr)
+static bool reg_write(uint16_t reg_addr)
 {
 	/* Data to write must be in SFR A4, A5, A6, A7 */
 	SFR_REG_ADDR_U16 = reg_addr;
 	SFR_EXEC_GO = SFR_EXEC_WRITE_REG;
+	uint16_t polls = FLASH_POLLS;
 	do {
-	} while (SFR_EXEC_STATUS != 0);
+		if (SFR_EXEC_STATUS == 0)
+			return true;
+	} while (--polls);
+	return false;
 }
 
 
@@ -362,24 +418,31 @@ void installer(void)
 	print_string("\nRTLPlayground installer starting...\n");
 
 	// Initialize flash functions with disable DIO because writing does not work otherwise
-	flash_init(0);
+	if (!flash_init(0)) {
+		print_string("Flash controller timeout during initialization\n");
+		return;
+	}
 
 	__xdata uint32_t dest = 0x0;
 	__xdata uint32_t source = UPDATE_CODE_LOC;
 	// A 512kByte = 4MBit Flash has 128 sectors, we copy only 120
 	for (uint8_t i=0; i < 120; i++) {
 		print_string("Moving block\n");
-		flash_read_bulk(buffer, source, 0x1000);
+		if (!flash_read_bulk(buffer, source, 0x1000) ||
+		    !flash_sector_erase(dest) ||
+		    !flash_write_bytes(dest, buffer, 0x1000)) {
+			print_string("Flash controller timeout; update aborted\n");
+			return;
+		}
 		for (uint8_t j = 0; j < 32; j++) {
 			write_char(' '); print_byte(buffer[j]);
 		}
 		write_char('\n');
-		flash_sector_erase(dest);
-		flash_write_bytes(dest, buffer, 0x1000);
 		dest += 0x1000;
 		source += 0x1000;
 	}
 	print_string("Done.\n");
 	print_string("Reseting now\n");
-	REG_SET(RTL837X_REG_RESET, 1);
+	if (!reg_write(RTL837X_REG_RESET))
+		print_string("Switch register controller timeout; reset not issued\n");
 }

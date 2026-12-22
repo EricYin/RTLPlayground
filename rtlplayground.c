@@ -608,25 +608,68 @@ void setup_timer2(void)
 }
 
 
+/* Bound every switch-register engine transaction so a stuck ASIC cannot stop
+ * the main loop or a web request forever. Keep the poll state in XDATA because
+ * this macro is used by the hot register helpers and must not grow their IRAM
+ * overlay frames. */
+__bit sfr_exec_failed;
+#define WAIT_SFR_EXEC() do { \
+	uint16_t sfr_polls = 0xffff; \
+	sfr_exec_failed = 1; \
+	do { \
+		if (SFR_EXEC_STATUS == 0) { \
+			sfr_exec_failed = 0; \
+			break; \
+		} \
+	} while (--sfr_polls); \
+} while (0)
+
+static __bit reg_m_failed;
+
 void reg_read(uint16_t reg_addr)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16_UPPER = 0xffff;
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 	SFR_REG_ADDR_U16 = reg_addr;
 	SFR_EXEC_GO = SFR_EXEC_READ_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16_UPPER = 0xffff;
+		SFR_DATA_U16 = 0xffff;
+	}
 	/* The result is now in SFR A4, A5, A6, A7 */
 }
 
 
 void reg_read_m(uint16_t reg_addr)
 {
+	reg_m_failed = 0;
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16_UPPER = 0xffff;
+		SFR_DATA_U16 = 0xffff;
+		sfr_data[0] = 0xff;
+		sfr_data[1] = 0xff;
+		sfr_data[2] = 0xff;
+		sfr_data[3] = 0xff;
+		reg_m_failed = 1;
+		return;
+	}
 #ifdef REGDBG
 	if (EA) { write_char('r'); print_byte(reg_addr >> 8); print_byte(reg_addr); write_char(':'); }
 #endif
 	SFR_REG_ADDR_U16 = reg_addr;
 	SFR_EXEC_GO = SFR_EXEC_READ_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16_UPPER = 0xffff;
+		SFR_DATA_U16 = 0xffff;
+		reg_m_failed = 1;
+	}
 	sfr_data[0] = SFR_DATA_24;
 	sfr_data[1] = SFR_DATA_16;
 	sfr_data[2] = SFR_DATA_8;
@@ -639,16 +682,26 @@ void reg_read_m(uint16_t reg_addr)
 
 void reg_write(uint16_t reg_addr)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 	/* Data to write must be in SFR A4, A5, A6, A7 */
 	SFR_REG_ADDR_U16 = reg_addr;
 	SFR_EXEC_GO = SFR_EXEC_WRITE_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
 void reg_write_m(uint16_t reg_addr)
 {
+	if (reg_m_failed) {
+		reg_m_failed = 0;
+		return;
+	}
+	reg_m_failed = 0;
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 #ifdef REGDBG
 	if (EA) {
 		write_char('R'); print_byte(reg_addr >> 8); print_byte(reg_addr); write_char('-');
@@ -662,15 +715,14 @@ void reg_write_m(uint16_t reg_addr)
 	SFR_DATA_0 = sfr_data[3];
 
 	SFR_EXEC_GO = SFR_EXEC_WRITE_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
 /*
  * This sets a bit in the 32bit wide switch register reg_addr
  */
-void reg_bit_set(uint16_t reg_addr, char bit)
+void reg_bit_set(uint16_t reg_addr, char bit) __reentrant
 {
 	uint8_t bit_mask = 1 << (bit & 0x7);
 
@@ -684,7 +736,7 @@ void reg_bit_set(uint16_t reg_addr, char bit)
 /*
  * This sets a bit in the 32bit wide switch register reg_addr
  */
-void reg_bit_clear(uint16_t reg_addr, char bit)
+void reg_bit_clear(uint16_t reg_addr, char bit) __reentrant
 {
 	uint8_t bit_mask = 1 << (bit & 0x7);
 
@@ -699,7 +751,7 @@ void reg_bit_clear(uint16_t reg_addr, char bit)
 /*
  * This tests a bit in the 32bit wide switch register reg_addr
  */
-uint8_t reg_bit_test(uint16_t reg_addr, char bit)
+uint8_t reg_bit_test(uint16_t reg_addr, char bit) __reentrant
 {
 	uint8_t bit_mask = 1 << (bit & 0x7);
 
@@ -770,14 +822,20 @@ uint8_t read_flash(uint8_t bank, __code const uint8_t *addr)
  */
 void sds_read(uint8_t sds_id, uint8_t page, uint8_t reg)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 #ifdef REGDBG
 	print_string("q"); print_byte(sds_id); print_byte(page); print_byte(reg);
 #endif
 	SFR_93 = reg;			// 93
 	SFR_94 = page << 1 | sds_id;	// 94
 	SFR_EXEC_GO = SFR_EXEC_READ_SDS;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		SFR_DATA_U16 = 0xffff;
 
 #ifdef REGDBG
 	write_char(':'); print_byte(SFR_DATA_8); print_byte(SFR_DATA_0); write_char(' ');
@@ -792,6 +850,9 @@ void sds_read(uint8_t sds_id, uint8_t page, uint8_t reg)
  */
 void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 #ifdef REGDBG
 	print_string("Q"); print_byte(sds_id); print_byte(page); print_byte(reg);
 	write_char(':'); print_byte(v >> 8); print_byte(v); write_char(' ');
@@ -800,8 +861,7 @@ void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v)
 	SFR_93 = reg;
 	SFR_94 = page << 1 | sds_id;
 	SFR_EXEC_GO = SFR_EXEC_WRITE_SDS;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
@@ -812,14 +872,22 @@ void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v)
  */
 void sds_modify(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t mask, uint16_t set)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 #ifdef REGDBG
 	print_string("q"); print_byte(sds_id); print_byte(page); print_byte(reg);
 #endif
 	SFR_93 = reg;			// 93
 	SFR_94 = page << 1 | sds_id;	// 94
 	SFR_EXEC_GO = SFR_EXEC_READ_SDS;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 
 #ifdef REGDBG
 	write_char(':'); print_byte(SFR_DATA_8); print_byte(SFR_DATA_0); write_char(' ');
@@ -829,8 +897,7 @@ void sds_modify(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t mask, uint16
 	val |= set;
 	SFR_DATA_U16 = val;
 	SFR_EXEC_GO = SFR_EXEC_WRITE_SDS;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
@@ -916,7 +983,7 @@ void delay(uint16_t t)
  * Adds the TX header to a frame buffer and calls nic_tx_packet to send the packet
  * over the wire. vlan selects the optional 802.1Q tag; 0 sends untagged.
  */
-void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan)
+void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan) __reentrant
 {
 	__xdata struct nonq_frame *frame = (__xdata struct nonq_frame *)buffer;
 	__xdata struct q_frame *tagged = (__xdata struct q_frame *)buffer;
@@ -1112,27 +1179,31 @@ bool gpio_pin_test(uint8_t pin)
 }
 
 
-void flash_default_config(void)
+bool flash_default_config(void)
 {
 	__xdata uint32_t source = DEFAULT_CONFIG_START;
 	__xdata uint32_t dest = CONFIG_START;
 
 	flash_region.addr = CONFIG_START;
-	flash_sector_erase();
+	if (!flash_sector_erase_checked())
+		return false;
 
 	for (uint8_t i = 0; i < 8; i++) // 8 * 512 Byte = 4 kByte (1 sector)
 	{
 		flash_region.addr = source;
 		flash_region.len = FLASH_BUF_SIZE;
-		flash_read_bulk(flash_buf);
+		if (!flash_read_bulk_checked(flash_buf))
+			return false;
 		flash_region.addr = dest;
 		flash_region.len = FLASH_BUF_SIZE;
-		flash_write_bytes(flash_buf);
+		if (!flash_write_bytes_checked(flash_buf))
+			return false;
 		dest += FLASH_BUF_SIZE;
 		source += FLASH_BUF_SIZE;
 	}
 
 	print_string("Written default config to flash\n");
+	return true;
 }
 
 // Sample once per second. Saturate above the longest hold threshold.
@@ -1158,7 +1229,11 @@ static void handle_button(void)
 	print_string("Button released\n");
 	if (held > 10) {
 		print_string(">10s button detected; reverting to default settings:\n");
-		flash_default_config();
+		if (!flash_default_config()) {
+			print_string("Flash timeout; default config was not fully written.\n");
+			set_sys_led_state(SYS_LED_NORMAL);
+			return;
+		}
 		print_string("Now resetting...\n");
 		reset_chip();
 	} else if (held > 3) {
@@ -1407,6 +1482,9 @@ void setup_clock(void)
 #endif
 void phy_write_mask(uint16_t phy_mask, uint8_t dev_id, uint16_t reg, uint16_t v)
 {
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 #ifdef REGDBG
 	print_string("P"); print_byte(phy_mask>>8); print_byte(phy_mask); print_byte(dev_id); write_char('.'); print_byte(reg>>8); print_byte(reg); write_char(':');
 	print_byte(v>>8); print_byte(v); write_char(' ');
@@ -1416,8 +1494,7 @@ void phy_write_mask(uint16_t phy_mask, uint8_t dev_id, uint16_t reg, uint16_t v)
 	SFR_SMI_REG_U16 = reg;			// SFR_C2, SFR_C3
 	SFR_SMI_DEV = (phy_mask >> 8) | dev_id  << 3 | 2; // SFR_C4: bit 2 can also be set for some option
 	SFR_EXEC_GO = SFR_EXEC_WRITE_SMI;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 /*
@@ -1427,6 +1504,9 @@ void phy_write_mask(uint16_t phy_mask, uint8_t dev_id, uint16_t reg, uint16_t v)
 void phy_write(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t v)
 {
 	if (phy_id >= 16 || PHY_FAILED(phy_id))
+		return;
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
 		return;
 	phy_id = SMI_PORT(phy_id);
 	uint16_t phy_mask = bit_mask[phy_id];
@@ -1439,8 +1519,7 @@ void phy_write(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t v)
 	SFR_SMI_REG_U16 = reg;			// SFR_C2, SFR_C3
 	SFR_SMI_DEV = (phy_mask >> 8) | dev_id  << 3 | 2; // SFR_C4: bit 2 can also be set for some option
 	SFR_EXEC_GO = SFR_EXEC_WRITE_SMI;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
@@ -1455,6 +1534,11 @@ void phy_read(uint8_t phy_id, uint8_t dev_id, uint16_t reg)
 		SFR_DATA_U16 = 0xffff;
 		return;
 	}
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 	phy_id = SMI_PORT(phy_id);
 #ifdef REGDBG
 	print_string("p"); print_byte(phy_id); print_byte(dev_id); write_char('.'); print_byte(reg>>8); print_byte(reg); write_char(':');
@@ -1465,8 +1549,11 @@ void phy_read(uint8_t phy_id, uint8_t dev_id, uint16_t reg)
 	SFR_SMI_DEV = dev_id << 3 | 2;	// c4
 
 	SFR_EXEC_GO = SFR_EXEC_READ_SMI;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed) {
+		SFR_DATA_U16 = 0xffff;
+		return;
+	}
 #ifdef REGDBG
 	print_byte(SFR_DATA_8); print_byte(SFR_DATA_0); write_char(' ');
 #endif
@@ -1486,14 +1573,18 @@ void phy_modify(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t mask, uin
 		return;
 	phy_id = SMI_PORT(phy_id);
 	uint8_t smi_phy = dev_id << 3 | 2;
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 
 	// Read the data
 	SFR_SMI_REG_U16 = reg;		// c2, c2
 	SFR_SMI_PHY = phy_id;		// a5
 	SFR_SMI_DEV = smi_phy;		// c4
 	SFR_EXEC_GO = SFR_EXEC_READ_SMI;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
+	if (sfr_exec_failed)
+		return;
 
 	// Modify the reed data.
 	// TODO: Check if we directly can modify SFR register directly.
@@ -1508,8 +1599,7 @@ void phy_modify(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t mask, uin
 	SFR_SMI_PHYMASK = SMI_MASK(phy_mask);		// SFR_C5
 	SFR_SMI_DEV = smi_phy | (phy_mask >> 8);
 	SFR_EXEC_GO = SFR_EXEC_WRITE_SMI;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
+	WAIT_SFR_EXEC();
 }
 
 
@@ -1576,7 +1666,10 @@ void setup_serial_timer1(void)
 
 void check_and_flash_update_image(void)
 {
-	flash_read_jedecid(); // This initializes also __xdata flash_size variable
+	if (!flash_read_jedecid_checked()) {
+		print_string("Flash controller timeout; update check skipped.\n");
+		return;
+	}
 
 	print_string(get_flash_size_str()); print_string(" flash size detected. (1 MB is needed for image updating)\n");
 	if (flash_size < FIRMWARE_UPLOAD_START*2) {
@@ -1588,7 +1681,10 @@ void check_and_flash_update_image(void)
 	// Check if an update image is in flash
 	flash_region.addr = FIRMWARE_UPLOAD_START;
 	flash_region.len = 0x100;
-	flash_read_bulk(flash_buf);
+	if (!flash_read_bulk_checked(flash_buf)) {
+		print_string("Flash controller timeout while reading update header.\n");
+		return;
+	}
 	if (flash_buf[0] == 0x00 && flash_buf[1] == 0x40)
 	{
 		// Yes, flash the new image to the start of flash and reset
@@ -1598,13 +1694,19 @@ void check_and_flash_update_image(void)
 		__xdata uint16_t j = 0;
 		__xdata uint8_t * __xdata bptr;
 		print_string("found update image!\nChecking integrity");
-		flash_init(0); // Re-initialize flash for non-DIO operation, otherwise flashing will fail
+		if (!flash_init_checked(0)) {
+			print_string("Flash controller timeout; update stopped.\n");
+			return;
+		}
 		set_sys_led_state(SYS_LED_FAST);
 		crc_value = 0x0000;
 		for (i = 0; i < 1024; i++) {
 			flash_region.addr = source;
 			flash_region.len = FLASH_BUF_SIZE;
-			flash_read_bulk(flash_buf);
+			if (!flash_read_bulk_checked(flash_buf)) {
+				print_string("Flash controller timeout while checking update image.\n");
+				return;
+			}
 			bptr = flash_buf;
 			for (j = 0; j < FLASH_BUF_SIZE; j++) {
 				crc16_bank1(bptr++);
@@ -1619,15 +1721,24 @@ void check_and_flash_update_image(void)
 			for (i = 0; i < CONFIG_START/FLASH_BUF_SIZE; i++) {
 				flash_region.addr = source;
 				flash_region.len = FLASH_BUF_SIZE;
-				flash_read_bulk(flash_buf);
+				if (!flash_read_bulk_checked(flash_buf)) {
+					print_string("Flash controller timeout while copying update image.\n");
+					return;
+				}
 				if (i%8 == 0) {
 					flash_region.addr = dest;
-					flash_sector_erase();
+					if (!flash_sector_erase_checked()) {
+						print_string("Flash controller timeout while erasing update target.\n");
+						return;
+					}
 					if (i%16 == 0) write_char('.');
 				}
 				flash_region.addr = dest;
 				flash_region.len = FLASH_BUF_SIZE;
-				flash_write_bytes(flash_buf);
+				if (!flash_write_bytes_checked(flash_buf)) {
+					print_string("Flash controller timeout while writing update image.\n");
+					return;
+				}
 				dest += FLASH_BUF_SIZE;
 				source += FLASH_BUF_SIZE;
 			}
@@ -1636,7 +1747,10 @@ void check_and_flash_update_image(void)
 			for (register uint8_t i=0; i < 128; i++) // TODO: Erasing the entire 512kByte upload area is probably not necessary
 			{
 				flash_region.addr = dest;
-				flash_sector_erase();
+				if (!flash_sector_erase_checked()) {
+					print_string("Flash controller timeout while clearing update image.\n");
+					return;
+				}
 				dest += 0x1000;
 				if (i%4 == 0) write_char('.');
 			}
@@ -1649,7 +1763,10 @@ void check_and_flash_update_image(void)
 		dest = FIRMWARE_UPLOAD_START;
 		for (register uint8_t i=0; i < 128; i++) {
 			flash_region.addr = dest;
-			flash_sector_erase();
+			if (!flash_sector_erase_checked()) {
+				print_string("Flash controller timeout while clearing rejected update.\n");
+				return;
+			}
 			dest += 0x1000;
 		}
 	}
@@ -1699,7 +1816,8 @@ void main(void)
 	// Flash controller should be initialized before any code in other banks is being fetched
 	// See this issue: https://github.com/logicog/RTLPlayground/issues/70
 	print_string("\nInitializing Flash controller\n");
-	flash_init(machine.flash_sio ? 0 : 1);
+	if (!flash_init_checked(machine.flash_sio ? 0 : 1))
+		print_string("Flash controller initialization timed out.\n");
 
 	// Set default for SFP pins so we can start up a module already inserted
 	sfp_pins_last = 0x33; // signal LOS and no module inserted (for both slots, even if only 1 present)
@@ -1735,9 +1853,12 @@ void main(void)
 	sfp_speed[0] = sfp_speed[1] = SFP_SPEED_AUTO;
 	// Reset NIC
 	reg_bit_set(RTL837X_REG_RESET, RESET_NIC_BIT);
+	uint16_t nic_polls = 0xffff;
 	do {
 		reg_read(RTL837X_REG_RESET);
-	} while (SFR_DATA_0 & (1 << RESET_NIC_BIT));
+	} while ((SFR_DATA_0 & (1 << RESET_NIC_BIT)) && --nic_polls);
+	if (SFR_DATA_0 & (1 << RESET_NIC_BIT))
+		print_string("NIC reset timed out\n");
 	print_string("NIC reset\n");
 
 	uip_ipaddr(&uip_hostaddr, ownIP[0], ownIP[1], ownIP[2], ownIP[3]);

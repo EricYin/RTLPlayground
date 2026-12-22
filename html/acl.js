@@ -1109,60 +1109,77 @@ export function setupAcl() {
     }
     async function aclRun(cmd, after = aclRulesLoad) {
         if (S.acl.busy || !S.acl.ready) return;
+        var ticket = tabTicket("acl");
         aclBusy(true);
         $("acl-error").textContent = "";
         try {
             if (cmd) await postCmds(Array.isArray(cmd) ? cmd : [cmd], aclReport).catch(function () {});
-            await after();
+            if (!tabTicketCurrent(ticket)) return;
+            await after(ticket);
         } catch (error) {
-            S.acl.ready = false;
-            aclReport(error);
+            if (tabTicketCurrent(ticket)) {
+                S.acl.ready = false;
+                aclReport(error);
+            }
         } finally {
             aclBusy(false);
+            if (!tabTicketCurrent(ticket) && curTab === "acl") aclLoad();
         }
     }
-    // Fetch one page at a time so leaving the tab drops the rest of the scan.
-    function aclRead(path) {
-        if (curTab !== "acl") throw new Error(t("feature_load_error"));
-        return getJSON(path);
+    // Keep every response tied to the tab visit that requested it.
+    function aclRead(path, ticket) {
+        if (!tabTicketCurrent(ticket)) throw new Error(t("feature_load_error"));
+        return getJSON(path).then(function(data) {
+            if (!tabTicketCurrent(ticket)) throw new Error(t("feature_load_error"));
+            return data;
+        });
     }
-    async function aclPaged(path, key, start) {
+    async function aclPaged(path, key, start, ticket) {
         var page = await readPages(function (index) {
-            return aclRead(path + "?idx=" + index);
+            return aclRead(path + "?idx=" + index, ticket);
         }, key, start, start + 63);
         return page[key];
     }
-    async function aclRulesLoad() {
+    async function aclRulesLoad(ticket) {
+        ticket = ticket || tabTicket("acl");
+        if (!tabTicketCurrent(ticket)) return;
         $("acl-state").textContent = t("l2_loading");
         try {
-            var rules = await aclPaged("/aclrule.json", "rules", 1);
+            var rules = await aclPaged("/aclrule.json", "rules", 1, ticket);
             var ranges = [];
-            for (var k = 0; k < 3; k++) ranges.push(await aclRead("/aclrange.json?kind=" + k));
+            for (var k = 0; k < 3; k++) ranges.push(await aclRead("/aclrange.json?kind=" + k, ticket));
+            if (!tabTicketCurrent(ticket)) return;
             S.acl.rules = rules;
             S.acl.ranges = ranges;
             aclRenderRules();
             $("acl-state").textContent = t("acl_rule_count", { n: rules.length });
         } catch (error) {
-            $("acl-state").textContent = t("l2_failed");
+            if (tabTicketCurrent(ticket)) $("acl-state").textContent = t("l2_failed");
             throw error;
         }
     }
-    function aclMeterLoad(n) {
-        return getJSON("/aclmeter.json?idx=" + n).then(function (data) {
+    function aclMeterLoad(n, ticket) {
+        ticket = ticket || tabTicket("acl");
+        return aclRead("/aclmeter.json?idx=" + n, ticket).then(function (data) {
+            if (!tabTicketCurrent(ticket)) return;
             data.meters.forEach(function (m) {
                 S.acl.meters[m.n] = m;
             });
             $("acl-meter-id").dispatchEvent(new Event("change"));
         });
     }
-    function aclFieldLoad() {
-        return getJSON("/aclfield.json").then(function (data) {
+    function aclFieldLoad(ticket) {
+        ticket = ticket || tabTicket("acl");
+        return aclRead("/aclfield.json", ticket).then(function (data) {
+            if (!tabTicketCurrent(ticket)) return;
             S.acl.fields = data;
             $("acl-field-id").dispatchEvent(new Event("change"));
         });
     }
-    function aclGlobalLoad(render) {
-        return getJSON("/acl.json").then(function (data) {
+    function aclGlobalLoad(render, ticket) {
+        ticket = ticket || tabTicket("acl");
+        return aclRead("/acl.json", ticket).then(function (data) {
+            if (!tabTicketCurrent(ticket)) return;
             S.acl.global = data;
             render();
             aclRenderStatus();
@@ -1171,16 +1188,19 @@ export function setupAcl() {
     }
     async function aclLoad() {
         if (S.acl.busy) return;
+        var ticket = tabTicket("acl");
+        S.acl.loadTicket = ticket;
         S.acl.ready = false;
         aclBusy(true);
         $("acl-state").textContent = t("l2_loading");
         $("acl-error").textContent = "";
         try {
-            S.acl.global = await aclRead("/acl.json");
-            await aclRulesLoad();
-            S.acl.meters = await aclPaged("/aclmeter.json", "meters", 0);
-            S.acl.fields = await aclRead("/aclfield.json");
-            S.acl.counters = await aclRead("/aclcounter.json");
+            S.acl.global = await aclRead("/acl.json", ticket);
+            await aclRulesLoad(ticket);
+            S.acl.meters = await aclPaged("/aclmeter.json", "meters", 0, ticket);
+            S.acl.fields = await aclRead("/aclfield.json", ticket);
+            S.acl.counters = await aclRead("/aclcounter.json", ticket);
+            if (!tabTicketCurrent(ticket)) return;
             aclRenderPolicy();
             aclRenderGpio();
             aclCounterFields();
@@ -1194,10 +1214,16 @@ export function setupAcl() {
             }
             S.acl.ready = true;
         } catch (error) {
-            $("acl-state").textContent = t("l2_failed");
-            $("acl-error").textContent = error.message;
+            if (tabTicketCurrent(ticket)) {
+                $("acl-state").textContent = t("l2_failed");
+                $("acl-error").textContent = error.message;
+            }
         } finally {
-            aclBusy(false);
+            if (S.acl.loadTicket === ticket) {
+                S.acl.loadTicket = null;
+                aclBusy(false);
+                if (!tabTicketCurrent(ticket) && curTab === "acl") aclLoad();
+            }
         }
     }
     function aclRenderPolicy() {
@@ -1261,8 +1287,10 @@ export function setupAcl() {
             if (wide) i++;
         }
     }
-    function aclCounterLoad() {
-        return Promise.all([getJSON("/acl.json"), getJSON("/aclcounter.json")]).then(function ([global, counters]) {
+    function aclCounterLoad(ticket) {
+        ticket = ticket || tabTicket("acl");
+        return Promise.all([aclRead("/acl.json", ticket), aclRead("/aclcounter.json", ticket)]).then(function ([global, counters]) {
+            if (!tabTicketCurrent(ticket)) return;
             S.acl.global = global;
             S.acl.counters = counters;
             aclCounterFields();
@@ -1277,8 +1305,9 @@ export function setupAcl() {
     }
     var aclPoller = new Poller(function () {
         if (!S.acl.ready || S.acl.busy) return;
-        return Promise.all([getJSON("/acl.json"), getJSON("/aclcounter.json")]).then(function ([global, counters]) {
-            if (curTab !== "acl" || !S.acl.ready || S.acl.busy) return;
+        var ticket = tabTicket("acl");
+        return Promise.all([aclRead("/acl.json", ticket), aclRead("/aclcounter.json", ticket)]).then(function ([global, counters]) {
+            if (!tabTicketCurrent(ticket) || !S.acl.ready || S.acl.busy) return;
             var previous = S.acl.global;
             S.acl.global = global;
             aclRenderStatus();

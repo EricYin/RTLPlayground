@@ -243,8 +243,7 @@ uint8_t parse_short(__xdata uint8_t *p)
 }
 
 
-/* Parse one complete decimal parameter. All upper bounds are at most
- * 4094, so the next multiply by ten fits in short_parsed. */
+/* Parse one complete decimal query parameter without allowing overflow. */
 static bool index_query(__xdata uint8_t *p, __code const char * __xdata prefix,
 		      __xdata uint8_t min, __xdata uint16_t max)
 {
@@ -258,8 +257,10 @@ static bool index_query(__xdata uint8_t *p, __code const char * __xdata prefix,
 	while (*p && *p != ' ' && *p != '\t') {
 		digit = *p++ - '0';
 		if (digit > 9) return false;
+		if (short_parsed > max / 10 ||
+		    (short_parsed == max / 10 && digit > max % 10))
+			return false;
 		short_parsed = short_parsed * 10 + digit;
-		if (short_parsed > max) return false;
 	}
 	return short_parsed >= min;
 }
@@ -275,6 +276,12 @@ void send_bad_request(void)
 {
 	slen = strtox(outbuf, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Type: text/html\r\n\r\n" \
 			      "<!DOCTYPE HTML PUBLIC>\n<title>400 Bad Request</title>\n<h1>Bad Request</h1>\n");
+}
+
+static void send_flash_unavailable(void)
+{
+	slen = strtox(outbuf, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n" \
+			      "Content-Type: text/plain\r\n\r\nFlash controller timeout\n");
 }
 
 
@@ -415,10 +422,12 @@ static uint8_t config_take(void)
 				}
 				config_buf[cfg_end] = 0;
 				flash_region.addr = CONFIG_START;
-				flash_sector_erase();
+				if (!flash_sector_erase_checked())
+					return 3;
 				flash_region.addr = CONFIG_START;
 				flash_region.len = cfg_end - cfg_body + 1;
-				flash_write_bytes(config_buf + cfg_body);
+				if (!flash_write_bytes_checked(config_buf + cfg_body))
+					return 3;
 				return 1;
 			}
 			cfg_hdr++;
@@ -476,7 +485,11 @@ uint8_t stream_upload(void)
 			if (write_len) {
 				flash_region.addr = uptr;
 				flash_region.len = write_len;
-				flash_write_bytes(flash_buf);
+				if (!flash_write_bytes_checked(flash_buf)) {
+					s->tstate = TSTATE_NONE;
+					send_flash_unavailable();
+					return 0;
+				}
 				uptr += write_len;
 				write_len = 0;
 			}
@@ -504,7 +517,12 @@ uint8_t stream_upload(void)
 				flash_buf[0] = 0;
 				flash_region.addr = uptr;
 				flash_region.len = 1;
-				flash_write_bytes(flash_buf);
+				if (!flash_write_bytes_checked(flash_buf)) {
+					s->reset_pending = 0;
+					s->tstate = TSTATE_NONE;
+					send_flash_unavailable();
+					return 0;
+				}
 			}
 			if (upload_settings.bptr >= upload_settings.plen)
 				return 0;
@@ -544,11 +562,19 @@ past_area:
 				dbg_string("CRC16: "); dbg_short(crc_value); dbg_char('\n');
 				if (uptr % FLASH_SECTOR_SIZE == 0) {
 					flash_region.addr = uptr;
-					flash_sector_erase();
+					if (!flash_sector_erase_checked()) {
+						s->tstate = TSTATE_NONE;
+						send_flash_unavailable();
+						return 0;
+					}
 				}
 				flash_region.addr = uptr;
 				flash_region.len = FLASH_PAGE_SIZE;
-				flash_write_bytes(flash_buf);
+				if (!flash_write_bytes_checked(flash_buf)) {
+					s->tstate = TSTATE_NONE;
+					send_flash_unavailable();
+					return 0;
+				}
 				uptr += FLASH_PAGE_SIZE;
 				write_len -= FLASH_PAGE_SIZE;
 
@@ -589,6 +615,10 @@ static void handle_config_fragment(__xdata uint8_t *p)
 		send_bad_request();
 		return;
 	}
+	if (taken == 3) {
+		send_flash_unavailable();
+		return;
+	}
 	send_ok();
 }
 
@@ -615,7 +645,12 @@ static void handle_firmware_fragment(__xdata uint8_t *p)
 	}
 	dbg_string("Have content octets\n");
 
-	flash_init(0); // Re-initialize flash for non-DIO operation, otherwise flashing fails
+	if (!flash_init_checked(0)) {
+		config_upload = 0;
+		s->tstate = TSTATE_NONE;
+		send_flash_unavailable();
+		return;
+	}
 	set_sys_led_state(SYS_LED_FAST);
 
 	crc_value = 0;
@@ -908,8 +943,10 @@ static void complete_reset(__xdata struct httpd_state *s)
 {
 	uint8_t action = s->reset_pending;
 	s->reset_pending = 0;
-	if (action == RESET_FACTORY)
-		flash_default_config();
+	if (action == RESET_FACTORY && !flash_default_config()) {
+		print_string("Factory reset failed because the flash controller timed out.\n");
+		return;
+	}
 	reset_chip();
 }
 
@@ -986,7 +1023,12 @@ void httpd_appcall(void)
 				slen = TCP_OUTBUF_SIZE;
 			flash_region.addr = cont_addr;
 			flash_region.len = slen;
-			flash_read_bulk(outbuf);
+			if (!flash_read_bulk_checked(outbuf)) {
+				cont_len = 0;
+				s->tstate = TSTATE_NONE;
+				send_flash_unavailable();
+				goto do_send;
+			}
 			o_idx = 0;
 			tx_send(slen);
 			cont_len -= slen;
@@ -1090,8 +1132,8 @@ newdata:
 				if (!index_query(query_args, "vid=", 1, 4094) || send_vlan(short_parsed))
 					send_bad_request();
 			} else if (is_word(q, "/counters.json")) {
-				uint8_t cport = q[20] - '0';
-				if (send_counters(cport))
+				if (!index_query(query_args, "port=", 0, 255) ||
+				    send_counters(short_parsed))
 					send_bad_request();
 			} else if (is_word(q, "/dot1x.json")) {
 				send_dot1x();
@@ -1126,11 +1168,15 @@ newdata:
 			} else if (!strcmp(q, "/aclcounter.json")) {
 				send_acl_counters();
 			} else if (is_word(q, "/l2.json")) {
-				parse_short(q + 13); // e.g.: /l2.json?idx=10
-				send_l2(short_parsed);
+				if (index_query(query_args, "idx=", 0, 4095))
+					send_l2(short_parsed);
+				else
+					send_bad_request();
 			} else if (is_word(q, "/l2_del.json")) {
-				parse_short(q + 17);
-				l2_delete(short_parsed);
+				if (index_query(query_args, "idx=", 0, 4095))
+					l2_delete(short_parsed);
+				else
+					send_bad_request();
 			} else if (is_word(q, "/mirror.json")) {
 				send_mirror();
 			} else if (is_word(q, "/isolation.json")) {
@@ -1203,7 +1249,11 @@ newdata:
 			dbg_string("MIME: "); dbg_string(mime_strings[f_data[entry].mime]); dbg_char('\n');
 			flash_region.addr = f_data[entry].start;
 			flash_region.len = len_left;
-			flash_read_bulk(outbuf + slen);
+			if (!flash_read_bulk_checked(outbuf + slen)) {
+				cont_len = 0;
+				send_flash_unavailable();
+				goto do_send;
+			}
 			slen += len_left;
 		}
 do_send:

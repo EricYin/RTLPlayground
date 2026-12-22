@@ -1321,7 +1321,8 @@ async function getJSON(path) {
     return JSON.parse(await getText(path));
 }
 
-var CONF_CMDS = [
+var CONF_META = {
+commands: [
     /^ip2\s+(off|(\d{1,3}\.){3}\d{1,3}\s+(\d{1,3}\.){3}\d{1,3})$/,
     /^mac\s+[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i,
     /^led\s+ports\s+(on|off)$/,
@@ -1391,11 +1392,41 @@ var CONF_CMDS = [
     /^dhcp\s+snooping\s+trust(\s+\d)+$/,
     /^dhcp\s+snooping\s+trust\s+none$/,
     /^dhcpd\s+(on|off|pool\s+\d{1,3}\s+\d{1,3}|settings\s+[0-9a-f]+)$/i,
-];
+],
+overwrite: [
+    /^dhcpd\s+pool\b/, /^dhcpd\s+settings\b/,
+    /^ip2\b/, /^mac\b/, /^led\s+ports\b/,
+    /^snmp\s+(manager|community)\b/, /^dot1x\s+(guest|server|secret)\b/,
+    /^port\s+\d{1,2}\s+dot1x\s+(action|mab)\b/,
+    /^ip\b/, /^gw\b/, /^netmask\b/, /^hostname\b/,
+    /^syslog\s+ip\b/, /^syslog\s+port\b/, /^dns\s+server\b/, /^passwd\b/, /^session\b/,
+    /^ntp\s+server\b/, /^ntp\s+interval\b/, /^ntp\s+timezone\b/, /^ntp\s+dst\b/,
+    /^reboot\s+schedule\b/,
+    /^vlan\s+\d{1,4}\s+mgmt$/, /^vlan\s+\d{1,4}\b(?!\s+mgmt\b)/,
+    /^pvid\s+\d{1,2}\b/,
+    /^port\s+\d{1,2}\b(?!\s+(name|lldp|dot1x)\b)/, /^port\s+\d{1,2}\s+name\b/,
+    /^sfp\s+\d{1,2}\b/,
+    /^mirror\b/,
+    /^lag\s+\d\b/, /^laghash\s+\d\b/, /^isolate\s+\d{1,2}\b/,
+    /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
+    /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
+    /^l2\s+static\s+\d{1,2}\b/, /^wol\s+schedule\s+[1-8]\b/, /^l2\s+aging\b/,
+    /^mld router\b/,
+    /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
+    /^acl\s+\d{1,2}\b/, /^acl\s+(meter|field)\s+\d{1,2}\b/, /^acl\s+counter\s+\d{1,2}\s+(mode|width)\b/, /^acl\s+gpio\s+([0-3]|polarity)\b/, /^acl\s+default\b/, /^dhcp\s+snooping\s+trust\b/,
+],
+toggle: [
+    /^(igmp|mld|snmp|dot1x)\s+(on|off)$/,
+    /^(dhcpd|dhcp snooping)\s+(on|off)$/,
+    /^(syslog|ntp|stp|lldp)\s+(on|off)$/,
+    /^(poe port [1-8])\s+(on|off)$/,
+    /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/
+]
+};
 
 function isConfCmd(line) {
-    for (var i = 0; i < CONF_CMDS.length; i++)
-        if (CONF_CMDS[i].test(line)) return true;
+    for (var i = 0; i < CONF_META.commands.length; i++)
+        if (CONF_META.commands[i].test(line)) return true;
     return false;
 }
 
@@ -1569,6 +1600,23 @@ var TABS = [{
 ];
 var curTab = "dash";
 var tabHooks = {};
+var tabRevision = 0;
+
+function tabTicket(id) {
+    return {id: id, revision: tabRevision};
+}
+
+function tabTicketCurrent(ticket) {
+    return ticket && ticket.revision === tabRevision && ticket.id === curTab;
+}
+
+function tabLoad(id, path, render) {
+    var ticket = tabTicket(id);
+    if (!tabTicketCurrent(ticket)) return Promise.resolve();
+    return getJSON(path).then(function(data) {
+        if (tabTicketCurrent(ticket)) return render(data, ticket);
+    });
+}
 
 function tabFromHash() {
     var id = location.hash.slice(1);
@@ -1578,6 +1626,7 @@ function tabFromHash() {
 function showTab(id) {
     var old = tabHooks[curTab];
     if (old && old.leave) old.leave();
+    tabRevision++;
     curTab = id;
     var access = id === "acl" || id === "dot1x";
     TABS.forEach(function(tb) {
@@ -1623,41 +1672,51 @@ function loadFeature(id, initialize) {
     return {
         enter: function() {
             if (!loading) {
+                var ticket = tabTicket(id);
                 loading = serial(async function() {
-                    if (curTab !== id) {
+                    if (!tabTicketCurrent(ticket)) {
                         loading = null;
+                        if (curTab === id) tabHooks[id].enter();
                         return;
                     }
-                    await initialize();
-                    if (curTab === id) tabHooks[id].enter();
+                    await initialize(ticket);
+                    if (tabTicketCurrent(ticket) && tabHooks[id]) tabHooks[id].enter();
+                    else {
+                        loading = null;
+                        if (curTab === id) tabHooks[id].enter();
+                    }
                 }).catch(function() {
                     loading = null;
-                    if (curTab === id) toast(t("feature_load_error"), "err");
+                    if (tabTicketCurrent(ticket)) toast(t("feature_load_error"), "err");
+                    else if (curTab === id) tabHooks[id].enter();
                 });
             }
         }
     };
 }
 
-tabHooks.acl = loadFeature("acl", async function() {
+tabHooks.acl = loadFeature("acl", async function(ticket) {
     var page = await import("/acl.js");
+    if (!tabTicketCurrent(ticket)) return;
     page.setupAcl();
 });
-tabHooks.dot1x = loadFeature("dot1x", async function() {
+tabHooks.dot1x = loadFeature("dot1x", async function(ticket) {
     var page = await import("/dot1x.js");
+    if (!tabTicketCurrent(ticket)) return;
     tabHooks.dot1x = page.initDot1x();
 });
 
 async function updateSfpPage() {
-    if (curTab !== "ports") return;
+    var ticket = tabTicket("ports");
+    if (!tabTicketCurrent(ticket)) return;
     var panel = $("sfp-panel");
     panel.hidden = !S.ports.some(function(port) { return port.isSFP; });
     if (panel.hidden) return;
     try {
         var page = await serial(function() { return import("/sfp.js"); });
-        if (curTab === "ports") await page.refresh();
+        if (tabTicketCurrent(ticket)) await page.refresh();
     } catch (error) {
-        if (curTab === "ports") $("sfp-status").textContent = t("feature_load_error");
+        if (tabTicketCurrent(ticket)) $("sfp-status").textContent = t("feature_load_error");
     }
 }
 
@@ -1781,9 +1840,9 @@ statusPoller.start();
 
 function needPorts(fn) {
     if (S.n) return fn();
-    var tab = curTab;
+    var ticket = tabTicket(curTab);
     return pollStatus().then(function() {
-        if (curTab === tab) return fn();
+        if (tabTicketCurrent(ticket)) return fn();
     }).catch(function() {});
 }
 
@@ -2147,11 +2206,13 @@ function getVlans() {
 }
 
 async function dashLoadVlans() {
+    var ticket = tabTicket("dash");
     var list = await getVlans();
     var ports = [];
     for (var entry of list.vlan) {
-        if (curTab !== "dash") return;
+        if (!tabTicketCurrent(ticket)) return;
         var vlan = await getJSON("/vlan.json?vid=" + entry.id).catch(function() { return null; });
+        if (!tabTicketCurrent(ticket)) return;
         if (!vlan) continue;
         vlan.untagged_members.concat(vlan.tagged_members).forEach(function(port) {
             if (!ports[port]) ports[port] = [];
@@ -2159,7 +2220,7 @@ async function dashLoadVlans() {
         });
     }
     dashVlans = ports;
-    if (curTab === "dash") dashStatus();
+    if (tabTicketCurrent(ticket)) dashStatus();
 }
 
 function dashStatus() {
@@ -3587,7 +3648,7 @@ function buildMirror() {
 }
 
 function mirrorLoad() {
-    return getJSON("/mirror.json").then(function(m) {
+    return tabLoad("port-control", "/mirror.json", function(m) {
         buildMirror();
         $("mstate").textContent = t(m.enabled ? "m_active" : "c_off");
         $("mstate").className = "badge " + (m.enabled ? "ok" : "");
@@ -3705,7 +3766,7 @@ function buildIso() {
 }
 
 function isoLoad() {
-    return getJSON("/isolation.json").then(function(s) {
+    return tabLoad("port-control", "/isolation.json", function(s) {
         var allow = new Map(s.map(function(row) { return [row.port, new Set(row.allow)]; }));
         if (S.ports.some(function(port) { return !allow.has(port.port); }))
             throw new Error(t("feature_load_error"));
@@ -3835,7 +3896,7 @@ function buildLag() {
 }
 
 function lagLoad() {
-    return getJSON("/lag.json").then(function(s) {
+    return tabLoad("link-control", "/lag.json", function(s) {
         buildLag();
         var lagPortOwner = Array(S.n + 1).fill(0);
         s.lags.forEach(function(l) {
@@ -3934,7 +3995,7 @@ tabHooks["link-control"] = {
 };
 
 function lldpLoad() {
-    return getJSON("/lldp.json").then(function(s) {
+    return tabLoad("link-control", "/lldp.json", function(s) {
         $("lldp_en").checked = s.on;
         $("lldp_en").disabled = false;
         var tb = $("lldp_table").tBodies[0];
@@ -3971,8 +4032,7 @@ $("lldp_en").addEventListener("change", function() {
 });
 function eeeLoad() {
     if (curTab !== "ports") return;
-    return getJSON("/eee.json").then(function(s) {
-        if (curTab !== "ports") return;
+    return tabLoad("ports", "/eee.json", function(s) {
         var tb = $("etable").tBodies[0];
         byPort(s);
         var layout = JSON.stringify(s.map(function(p) { return [p.port, p.isSFP]; }));
@@ -4010,7 +4070,7 @@ function eeeLoad() {
 var eeePoller = new Poller(eeeLoad);
 
 function bwLoad(port) {
-    return getJSON("/bandwidth.json").then(function(s) {
+    return tabLoad("bw", "/bandwidth.json", function(s) {
         var tb = $("btable").tBodies[0];
         if (!port) tb.replaceChildren();
         byPort(s).forEach(function(p) {
@@ -4106,7 +4166,7 @@ var SC_TYPES = ["bcast", "mcast", "ucast", "umcast"],
     scSig = "";
 
 function scLoad() {
-    return getJSON("/storm.json").then(function(s) {
+    return tabLoad("bw", "/storm.json", function(s) {
         var tb = $("sctable").tBodies[0];
         byPort(s);
         var sig = s.map(function(p) {
@@ -5135,30 +5195,6 @@ tabHooks.system = {
     },
 };
 
-var CONF_OVERWRITE = [
-    /^dhcpd\s+pool\b/, /^dhcpd\s+settings\b/,
-    /^ip2\b/, /^mac\b/, /^led\s+ports\b/,
-    /^snmp\s+(manager|community)\b/, /^dot1x\s+(guest|server|secret)\b/,
-    /^port\s+\d{1,2}\s+dot1x\s+(action|mab)\b/,
-    /^ip\b/, /^gw\b/, /^netmask\b/, /^hostname\b/,
-    /^syslog\s+ip\b/, /^syslog\s+port\b/, /^dns\s+server\b/, /^passwd\b/, /^session\b/,
-    /^ntp\s+server\b/, /^ntp\s+interval\b/, /^ntp\s+timezone\b/, /^ntp\s+dst\b/,
-    /^reboot\s+schedule\b/,
-    /^vlan\s+\d{1,4}\s+mgmt$/, /^vlan\s+\d{1,4}\b(?!\s+mgmt\b)/,
-    /^pvid\s+\d{1,2}\b/,
-    /^port\s+\d{1,2}\b(?!\s+(name|lldp|dot1x)\b)/, /^port\s+\d{1,2}\s+name\b/,
-    /^sfp\s+\d{1,2}\b/,
-    /^mirror\b/,
-    /^lag\s+\d\b/, /^laghash\s+\d\b/, /^isolate\s+\d{1,2}\b/,
-    /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
-    /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
-    /^l2\s+static\s+\d{1,2}\b/, /^wol\s+schedule\s+[1-8]\b/, /^l2\s+aging\b/,
-    /^mld router\b/,
-    /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
-    /^acl\s+\d{1,2}\b/, /^acl\s+(meter|field)\s+\d{1,2}\b/, /^acl\s+counter\s+\d{1,2}\s+(mode|width)\b/, /^acl\s+gpio\s+([0-3]|polarity)\b/, /^acl\s+default\b/, /^dhcp\s+snooping\s+trust\b/,
-];
-var CONF_TOGGLE = [/^(igmp|mld|snmp|dot1x)\s+(on|off)$/, /^(dhcpd|dhcp snooping)\s+(on|off)$/, /^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(poe port [1-8])\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
-
 function mergeConf(base, texts) {
     var conf = base.slice();
 
@@ -5289,16 +5325,16 @@ function mergeConf(base, texts) {
                 conf.push(line);
                 return;
             }
-            for (var i = 0; i < CONF_TOGGLE.length; i++) {
-                if ((m = line.match(CONF_TOGGLE[i]))) {
+            for (var i = 0; i < CONF_META.toggle.length; i++) {
+                if ((m = line.match(CONF_META.toggle[i]))) {
                     drop(new RegExp("^" + m[1] + " (on|off)$"));
                     break;
                 }
             }
             var at = conf.length,
                 mg = /^vlan \d{1,4} mgmt$/.test(line);
-            for (var j = 0; j < CONF_OVERWRITE.length; j++) {
-                var rx = CONF_OVERWRITE[j];
+            for (var j = 0; j < CONF_META.overwrite.length; j++) {
+                var rx = CONF_META.overwrite[j];
                 if (rx.test(line)) {
                     var key = line.match(rx)[0];
                     conf = conf.filter(function(item, i) {

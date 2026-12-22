@@ -80,8 +80,10 @@ void early_boot_handle_button(void) __banked
 	if (timer_expired(&hold_min)) {
 		print_string("[Button held 10s-30s at boot; restoring default config]\n");
 		set_sys_led_state(SYS_LED_FAST);
-		flash_default_config();
-		delay(3UL * SYS_TICK_HZ);
+		if (flash_default_config())
+			delay(3UL * SYS_TICK_HZ);
+		else
+			print_string("[Flash timeout; default config write failed]\n");
 	}
 }
 
@@ -333,5 +335,6 @@ void setup_i2c(void) __banked
 	reg_write_m(RTL837X_PIN_MUX_1);
 
 	if (machine.gpio_exp.addr)
-		gpio_exp_setup();
+		if (!gpio_exp_setup())
+			print_string("GPIO expander initialization timed out or was not acknowledged.\n");
 }

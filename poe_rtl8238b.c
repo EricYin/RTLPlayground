@@ -294,7 +294,8 @@ static bool poe_stream_image(void)
 	for (offset = 0; offset < PSE_IMAGE_SIZE; offset += PSE_CHUNK) {
 		flash_region.addr = PSE_IMG_ADDR + offset;
 		flash_region.len = PSE_CHUNK;
-		flash_read_bulk(data);
+		if (!flash_read_bulk_checked(data))
+			goto failed;
 		for (i = 0; i < PSE_CHUNK; i++)
 			if (!bb_write_byte(data[i]))
 				goto failed;
@@ -358,7 +359,8 @@ void poe_bringup(void) __banked
 	poe_ready = false;
 	flash_region.addr = PSE_IMG_ADDR;
 	flash_region.len = 4;
-	flash_read_bulk(poe_data);
+	if (!flash_read_bulk_checked(poe_data))
+		goto unavailable;
 	if (poe_data[2] != 0x39 || poe_data[3] != 0x82)
 		goto unavailable;
 

@@ -108,13 +108,20 @@ void flash_read_bulk(uint8_t *dst)
 	for (uint16_t i = 0; i < flash_region.len; i++)
 		dst[i] = pattern(flash_region.addr + i);
 }
+bool flash_read_bulk_checked(uint8_t *dst)
+{
+	flash_read_bulk(dst);
+	return true;
+}
 
 void flash_init(uint8_t enable_dio) { (void)enable_dio; }
+bool flash_init_checked(uint8_t enable_dio) { flash_init(enable_dio); return true; }
 void flash_sector_erase(void)
 {
 	config_erases++;
 	config_erase_addr = flash_region.addr;
 }
+bool flash_sector_erase_checked(void) { flash_sector_erase(); return true; }
 
 void flash_write_bytes(uint8_t *ptr)
 {
@@ -139,12 +146,13 @@ void flash_write_bytes(uint8_t *ptr)
 	memcpy(flash_written + flash_written_len, ptr, flash_region.len);
 	flash_written_len += flash_region.len;
 }
+bool flash_write_bytes_checked(uint8_t *ptr) { flash_write_bytes(ptr); return true; }
 const char *get_flash_size_str(void) { return "512 kB"; }
 void crc16_bank1(uint8_t *v) { (void)v; }
 static unsigned reset_calls;
 static unsigned factory_reset_calls;
 void reset_chip(void) { reset_calls++; }
-void flash_default_config(void) { factory_reset_calls++; }
+bool flash_default_config(void) { factory_reset_calls++; return true; }
 void delay(uint16_t t) { (void)t; }
 void write_char(char c) { (void)c; }
 void write_char_no_syslog(char c) { (void)c; }
@@ -206,7 +214,7 @@ bool strstart(const uint8_t *a, const uint8_t *b)
 
 bool strstart_x(const uint8_t *a, const uint8_t *b) { return strstart(a, b); }
 
-bool send_counters(uint8_t phys_port) { (void)phys_port; return false; }
+bool send_counters(uint8_t phys_port);
 void send_ports(void) { }
 void send_traffic(bool include_errors) { (void)include_errors; }
 void send_multicast(void) { }
@@ -216,12 +224,12 @@ void send_bandwidth(void) { }
 void send_storm(void) { }
 void send_isolation(void) { }
 void send_eee(void) { }
-void send_l2(uint16_t idx) { (void)idx; }
+void send_l2(uint16_t idx);
 void send_ping(void) __reentrant { }
 void send_cabletest(void) __banked { }
 void send_sfp_modules(void) { }
 void send_dhcp_bindings(void) { }
-void l2_delete(uint16_t idx) { (void)idx; }
+void l2_delete(uint16_t idx);
 void send_mirror(void) { }
 void send_config(void) __banked { }
 #ifndef TEST_REAL_SNMP
@@ -245,6 +253,9 @@ static void route_stub(unsigned endpoint, unsigned argument)
 }
 void send_vlanlist(uint16_t start) { route_stub(7, start); }
 bool send_vlan(uint16_t vlan) { route_stub(8, vlan); return false; }
+bool send_counters(uint8_t phys_port) { route_stub(9, phys_port); return false; }
+void send_l2(uint16_t idx) { route_stub(10, idx); }
+void l2_delete(uint16_t idx) { route_stub(11, idx); }
 void send_acl(void) { route_stub(1, 0); }
 void send_acl_rules(uint8_t idx) { route_stub(2, idx); }
 void send_acl_ranges(uint8_t kind) { route_stub(3, kind); }
@@ -1465,12 +1476,23 @@ static void scenario_json_routes(void)
 		{"/aclcounter.json", 6, 0},
 		{"/vlanlist.json", 7, 1}, {"/vlanlist.json?from=4094", 7, 4094},
 		{"/vlan.json?vid=1", 8, 1}, {"/vlan.json?vid=256", 8, 256},
+		{"/counters.json?port=3", 9, 3},
+		{"/l2.json?idx=0", 10, 0}, {"/l2.json?idx=4095", 10, 4095},
+		{"/l2_del.json?idx=0", 11, 0}, {"/l2_del.json?idx=4095", 11, 4095},
 		{"/vlanlist.json?from=0", 0, 0}, {"/vlanlist.json?from=4095", 0, 0},
 		{"/vlan.json?vid=0", 0, 0}, {"/vlan.json?vid=12x", 0, 0},
 		{"/aclrule.json", 0, 0}, {"/aclrule.json?idx=", 0, 0},
 		{"/aclrule.json?idx=0", 0, 0}, {"/aclrule.json?idx=65", 0, 0},
 		{"/aclrule.json?idx=6553601", 0, 0}, {"/aclrule.json?idx=1x", 0, 0},
 		{"/aclrange.json?kind=3", 0, 0}, {"/aclmeter.json?idx=64", 0, 0},
+		{"/counters.json", 0, 0}, {"/counters.json?port=", 0, 0},
+		{"/counters.json?port=-1", 0, 0}, {"/counters.json?port=999", 0, 0},
+		{"/counters.json?port=3x", 0, 0}, {"/counters.json?port=3&port=4", 0, 0},
+		{"/l2.json", 0, 0}, {"/l2.json?idx=", 0, 0},
+		{"/l2.json?idx=-1", 0, 0}, {"/l2.json?idx=4096", 0, 0},
+		{"/l2.json?idx=6553600", 0, 0}, {"/l2.json?idx=12x", 0, 0},
+		{"/l2_del.json?idx=4096", 0, 0}, {"/l2_del.json?idx=12&extra=1", 0, 0},
+		{"/vlan.json?vid=6553601", 0, 0},
 	};
 	char get[200], label[180];
 	for (unsigned i = 0; i < sizeof(requests) / sizeof(requests[0]); i++) {

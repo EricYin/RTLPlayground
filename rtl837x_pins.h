@@ -92,10 +92,10 @@ void gpio_output(uint8_t pin, __xdata bool initial_val) __banked;
  *       GPIO_PULL_UP to enable the pull up,
  *       GPIO_PULL_DOWN to enable the pull down
  */
-void gpio_set_pull_mode(uint8_t pin, uint8_t mode) __banked;
+void gpio_set_pull_mode(uint8_t pin, uint8_t mode) __banked __reentrant;
 
 /* Write the machine's power-up values to the I2C GPIO expander */
-void gpio_exp_setup(void) __banked;
+bool gpio_exp_setup(void) __banked;
 
 /* Level of an expander pin, high if the expander does not answer */
 bool gpio_exp_test(uint8_t pin) __banked;

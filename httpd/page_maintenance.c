@@ -75,7 +75,12 @@ void send_config(void) __banked
 		}
 		flash_region.addr = CONFIG_START + offset;
 		flash_region.len = chunk;
-		flash_read_bulk(dst);
+		if (!flash_read_bulk_checked(dst)) {
+			cont_len = 0;
+			slen = strtox(outbuf, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
+				      "Content-Type: text/plain\r\n\r\nFlash controller timeout\n");
+			return;
+		}
 
 		for (i = 0; i < chunk && dst[i]; i++)
 			;

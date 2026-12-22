@@ -101,6 +101,16 @@ static void test_missing(void)
 	CHECK(gpio_exp_test(GPIO_EXP(4)), "an expander that does not answer reads high");
 }
 
+static void test_timeout(void)
+{
+	hw_reset();
+	exp_regs = hw_i2c_dev(EXP_BUS, 0x21);
+	hw_i2c_stuck(true);
+	CHECK(!gpio_exp_setup(), "a stuck I2C transfer times out");
+	CHECK(hw_i2c_count() == 1, "expander setup stops after its first failed write");
+	CHECK(exp_regs[2] == 0 && exp_regs[6] == 0, "failed setup does not continue writing later registers");
+}
+
 static void test_soc_gpio(void)
 {
 	int n;
@@ -124,6 +134,7 @@ int main(void)
 	test_output();
 	test_input();
 	test_missing();
+	test_timeout();
 	test_soc_gpio();
 	printf("\n%d checks, %d failed\n", tests_run, tests_failed);
 	return tests_failed != 0;
