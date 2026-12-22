@@ -19,6 +19,8 @@
 __code const struct machine machine = {
  MACHINE_COMMON_SETTING,
  .log_to_phys_port = {NOP, NOP, NOP, NOP, 1, 2, 3, 4, NOP},
+ .sds_settings[0].usage = SDS_UNUSED,
+ .sds_settings[1].usage = SDS_UNUSED,
  .reset_pin = GPIO_NA,
  /* single red SYS LED: solid while powered, PoE-in or Type-C */
  .high_leds = { .mux = LED_27 | LED_29, .enable = LED_28_SYS | LED_29 },
