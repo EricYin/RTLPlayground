@@ -1,8 +1,8 @@
 #include "cmd_parser.h"
 #include "machine.h"
 
-#pragma codeseg BANK2
-#pragma constseg BANK2
+#pragma codeseg BANK1
+#pragma constseg BANK1
 
 // Position in the serial buffer
 __xdata uint8_t l;
