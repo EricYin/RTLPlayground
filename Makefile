@@ -130,6 +130,9 @@ endif
 ifneq ($(DEBUG),)
 	CC_FLAGS += -DDEBUG
 endif
+ifneq ($(STACK_WATERMARK),)
+	CC_FLAGS += -DSTACK_WATERMARK
+endif
 ifeq ($(TELNET),1)
 	CC_FLAGS += -DTELNET_CONSOLE
 endif
@@ -269,6 +272,7 @@ SRCS = \
 	machine.c \
 	cmd_editor.c \
 	cmd_parser.c \
+	firmware_update.c \
 	dhcp.c \
 	html_data.c \
 	rtlplayground.c \

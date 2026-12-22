@@ -212,4 +212,5 @@ void set_sys_led_state(uint8_t state);
 void sds_read(uint8_t sds_id, uint8_t page, uint8_t reg);
 void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v);
 bool flash_default_config(void);
+void check_and_flash_update_image(void);
 #endif

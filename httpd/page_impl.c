@@ -53,6 +53,9 @@ extern __xdata uint8_t vlan_names[VLAN_NAMES_SIZE];
 
 extern __xdata uint16_t lldp_logical_port_status;
 extern __xdata bool lldp_enabled;
+#ifdef STACK_WATERMARK
+extern __xdata volatile uint8_t stack_high_water;
+#endif
 
 
 __code const char * __code const http_storm_names[STORM_TYPES] = { "bcast", "mcast", "ucast", "umcast" };
@@ -274,7 +277,15 @@ void send_basic_info(void)
 	str_code_to_html(VERSION_SW);
 	str_code_to_html("\"," JSONQUOTE("build_date") ":\"");
 	str_code_to_html(BUILD_DATE);
+#ifdef STACK_WATERMARK
+	str_code_to_html("\"," JSONQUOTE("stack_max_sp_sampled") ":");
+	itoa_html(stack_high_water);
+	str_code_to_html("," JSONQUOTE("stack_free_sampled") ":");
+	itoa_html(stack_high_water < 0xff ? 0xff - stack_high_water : 0);
+	str_code_to_html("," JSONQUOTE("uptime") ":");
+#else
 	str_code_to_html("\"," JSONQUOTE("uptime") ":");
+#endif
 	hex32_to_html(second_counter);
 	str_code_to_html("," JSONQUOTE("hw_ver") ":\"");
 	str_code_to_html(machine.machine_name);
