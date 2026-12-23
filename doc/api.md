@@ -325,6 +325,12 @@ Object representing static and LACP lags
 
 
 ## ports
+
+Each row includes the [traffic fields](#traffic) for the same physical port.
+The examples below show the configuration and module fields only.
+Use `/traffic.json` for counters and link state alone. Both endpoints return
+HTTP 503 if the statistics engine times out.
+
 ```json
 [
     {"port":1,"name":"","isSFP":false,"enabled":true,"adv":["2.5G","1G","100M-FD","100M-HD","10M-HD","10M-FD"],"mtu":"0x3fff"},

@@ -1121,7 +1121,6 @@ var S = {
     detail: null,
     tip: null,
     dirty: false,
-    prev: null,
     prevT: 0,
     rates: [],
 };
@@ -1800,35 +1799,24 @@ function byPort(a) {
 }
 
 var pollStatus = singleFlight(function() {
-    return Promise.all([
-        getJSON("/ports.json"),
-        getJSON("/traffic.json")
-    ]).then(function([s,t]) {
-        byPort(s);
-        var traffic = new Map(t.map(function(port) { return [port.port, port]; }));
-        s = s.map(function(port) { return {...port, ...traffic.get(port.port)}; });
-        S.ports = s;
+    return getJSON("/ports.json").then(function(ports) {
+        var previous = S.ports;
+        S.ports = byPort(ports);
         var now = performance.now();
         if (!S.n) {
-            S.n = s.length;
+            S.n = ports.length;
             buildStrip();
         }
-        if (S.prev) {
-            var dt = (now - S.prevT) / 1000;
-            var previous = new Map(S.prev.map(function(port) { return [port.port, port]; }));
-            if (dt > 0.2) s.forEach(function(p) {
-                var q = previous.get(p.port);
-                if (q && p.txG != null && p.rxG != null && q.txG != null && q.rxG != null) {
-                    var tx = BigInt(p.txG) - BigInt(q.txG);
-                    var rx = BigInt(p.rxG) - BigInt(q.rxG);
-                    S.rates[p.port - 1] = {
-                        tx: tx >= 0 ? Number(tx) / dt : null,
-                        rx: rx >= 0 ? Number(rx) / dt : null,
-                    };
-                } else delete S.rates[p.port - 1];
-            });
-        }
-        S.prev = s;
+        var dt = (now - S.prevT) / 1000;
+        if (previous.length && dt > 0.2) ports.forEach(function(p, i) {
+            var q = previous[i];
+            var tx = BigInt(p.txG) - BigInt(q.txG);
+            var rx = BigInt(p.rxG) - BigInt(q.rxG);
+            S.rates[i] = {
+                tx: tx >= 0 ? Number(tx) / dt : null,
+                rx: rx >= 0 ? Number(rx) / dt : null,
+            };
+        });
         S.prevT = now;
         updateStrip();
         var hk = tabHooks[curTab];

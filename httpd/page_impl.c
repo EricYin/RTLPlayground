@@ -1087,133 +1087,118 @@ static void send_copper_port(uint8_t port)
 	char_to_html(']');
 }
 
-void send_ports(void)
+static void port_settings(uint8_t i)
 {
-	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
-	dbg_string("sending ports\n");
-	char_to_html('[');
-
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
-		str_code_to_html("{" JSONQUOTE("port") ":");
-		itoa_html(machine.log_to_phys_port[i]);
-		str_code_to_html("," JSONQUOTE("name") ":\"");
-		for (uint8_t j = 0; j < PORT_NAME_SIZE && port_names[i][j]; j++) {
-			json_char_to_html(port_names[i][j]);
-		}
-		char_to_html('"');
-
-		if (port_to_sds_usage(i) == SDS_SFP) {
-			uint8_t sfp = port_to_sds(i); 
-			str_code_to_html("," JSONQUOTE("sfp_speed") ":");
-			itoa_html(sfp_speed[sfp]);
-			str_code_to_html("," JSONQUOTE("isSFP") ":true," JSONQUOTE("enabled") ":");
-			if (!(sfp_pins_last & (0x1 << (sfp << 2)))) {
-				bool_to_json(1);
-				uint8_t options = sfp_options[sfp];
-				if (sfp_ddm_inferred[sfp])
-					options |= SFP_DDM_SUPPORTED;
-				str_code_to_html("," JSONQUOTE("sfp_options") ":\"0x");
-				byte_to_html(options);
-				if (options & SFP_DDM_SUPPORTED) {
-					str_code_to_html("\"," JSONQUOTE("sfp_temp") ":\"0x");
-					sfp_send_data(sfp, 224, 2);
-					str_code_to_html("\"," JSONQUOTE("sfp_vcc") ":\"0x");
-					sfp_send_data(sfp, 226, 2);
-					str_code_to_html("\"," JSONQUOTE("sfp_txbias") ":\"0x");
-					sfp_send_data(sfp, 228, 2);
-					str_code_to_html("\"," JSONQUOTE("sfp_txpower") ":\"0x");
-					sfp_send_data(sfp, 230, 2);
-					str_code_to_html("\"," JSONQUOTE("sfp_rxpower") ":\"0x");
-					sfp_send_data(sfp, 232, 2);
-					if (options & SFP_DDM_EXTERNAL_CAL) {
-						str_code_to_html("\"," JSONQUOTE("sfp_temp_cal") ":\"0x");
-						sfp_send_data(sfp, 212, 4);
-						str_code_to_html("\"," JSONQUOTE("sfp_vcc_cal") ":\"0x");
-						sfp_send_data(sfp, 216, 4);
-						str_code_to_html("\"," JSONQUOTE("sfp_txbias_cal") ":\"0x");
-						sfp_send_data(sfp, 204, 4);
-						str_code_to_html("\"," JSONQUOTE("sfp_txpower_cal") ":\"0x");
-						sfp_send_data(sfp, 208, 4);
-						str_code_to_html("\"," JSONQUOTE("sfp_rxpower_cal") ":\"0x");
-						sfp_send_data(sfp, 184, 16);
-						sfp_send_data(sfp, 200, 4);
-					}
-					str_code_to_html("\"," JSONQUOTE("sfp_state") ":\"0x");
-					sfp_send_data(sfp, 238, 1);
-				}
-				str_code_to_html("\"," JSONQUOTE("sfp_vendor") ":\"");
-				str_x_to_html(sfp_module_vendor[sfp]);
-				str_code_to_html("\"," JSONQUOTE("sfp_model") ":\"");
-				str_x_to_html(sfp_module_model[sfp]);
-				str_code_to_html("\"," JSONQUOTE("sfp_serial") ":\"");
-				str_x_to_html(sfp_module_serial[sfp]);
-				str_code_to_html("\"," JSONQUOTE("sfp_los") ":");
-				if (machine.sds_settings[sfp].sds_settings_t.sfp.pin_los == GPIO_NA) {
-					str_code_to_html("null");
-				} else {
-					bool_to_json(sfp_pins_last & (0x2 << (sfp << 2)));
-				}
-				if (sfp_ddm_inferred[sfp])
-					str_code_to_html("," JSONQUOTE("sfp_ddm_inferred") ":true");
-			} else {
-				bool_to_json(0);
-			}
-		} else if (port_to_sds_usage(i) == SDS_FIXED_LINK) {
-			str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("enabled") ": true," JSONQUOTE("adv") ":[");
-			uint8_t sds = port_to_sds(i);
-			switch (machine.sds_settings[sds].sds_settings_t.fl.mode) {
-				case SDS_10G_QXGMII:
-				case SDS_10G_USXGMII:
-				case SDS_10GBASER:
-					json_add_array_string_item(JSONQUOTE("10G"));
-					break;
-				case SDS_2G5_SGMII:
-				case SDS_2500BASEX:
-					json_add_array_string_item(JSONQUOTE("2.5G"));
-					break;
-				case SDS_SGMII:
-				case SDS_1000BASEX:
-					json_add_array_string_item(JSONQUOTE("1G"));
-					break;
-				case SDS_100FX:
-					json_add_array_string_item(JSONQUOTE("100M-FD"));
-					break;
-				default:
-			}
-			char_to_html(']');
-		} else {
-			send_copper_port(i);
-		}
-		str_code_to_html("," JSONQUOTE("mtu") ":\"0x");
-		reg_read_m(RTL8373_REG_MAC_L2_PORT_MAX_LEN + ((uint16_t) i << 8));
-		uint16_t mtu = SFR_DATA_U16 & 0x3fff;
-		byte_to_html(mtu >> 8);
-		byte_to_html(mtu & 0xff);
-		char_to_html('"');
-		char_to_html('}');
-
-		//298 chars worst case for a copper port, SPF is about 650 -- shrink
-		if(slen > TCP_OUTBUF_SIZE - 650) {
-			dbg_string("send_ports truncated");
-			break;
-		}
-
-		if (i < MACHINE_MAX_PORT)
-			char_to_html(',');
+	str_code_to_html("," JSONQUOTE("name") ":\"");
+	for (uint8_t j = 0; j < PORT_NAME_SIZE && port_names[i][j]; j++) {
+		json_char_to_html(port_names[i][j]);
 	}
-	char_to_html(']');
+	char_to_html('"');
+
+	if (port_to_sds_usage(i) == SDS_SFP) {
+		uint8_t sfp = port_to_sds(i);
+		str_code_to_html("," JSONQUOTE("sfp_speed") ":");
+		itoa_html(sfp_speed[sfp]);
+		str_code_to_html("," JSONQUOTE("isSFP") ":true," JSONQUOTE("enabled") ":");
+		if (!(sfp_pins_last & (0x1 << (sfp << 2)))) {
+			bool_to_json(1);
+			uint8_t options = sfp_options[sfp];
+			if (sfp_ddm_inferred[sfp])
+				options |= SFP_DDM_SUPPORTED;
+			str_code_to_html("," JSONQUOTE("sfp_options") ":\"0x");
+			byte_to_html(options);
+			if (options & SFP_DDM_SUPPORTED) {
+				str_code_to_html("\"," JSONQUOTE("sfp_temp") ":\"0x");
+				sfp_send_data(sfp, 224, 2);
+				str_code_to_html("\"," JSONQUOTE("sfp_vcc") ":\"0x");
+				sfp_send_data(sfp, 226, 2);
+				str_code_to_html("\"," JSONQUOTE("sfp_txbias") ":\"0x");
+				sfp_send_data(sfp, 228, 2);
+				str_code_to_html("\"," JSONQUOTE("sfp_txpower") ":\"0x");
+				sfp_send_data(sfp, 230, 2);
+				str_code_to_html("\"," JSONQUOTE("sfp_rxpower") ":\"0x");
+				sfp_send_data(sfp, 232, 2);
+				if (options & SFP_DDM_EXTERNAL_CAL) {
+					str_code_to_html("\"," JSONQUOTE("sfp_temp_cal") ":\"0x");
+					sfp_send_data(sfp, 212, 4);
+					str_code_to_html("\"," JSONQUOTE("sfp_vcc_cal") ":\"0x");
+					sfp_send_data(sfp, 216, 4);
+					str_code_to_html("\"," JSONQUOTE("sfp_txbias_cal") ":\"0x");
+					sfp_send_data(sfp, 204, 4);
+					str_code_to_html("\"," JSONQUOTE("sfp_txpower_cal") ":\"0x");
+					sfp_send_data(sfp, 208, 4);
+					str_code_to_html("\"," JSONQUOTE("sfp_rxpower_cal") ":\"0x");
+					sfp_send_data(sfp, 184, 16);
+					sfp_send_data(sfp, 200, 4);
+				}
+				str_code_to_html("\"," JSONQUOTE("sfp_state") ":\"0x");
+				sfp_send_data(sfp, 238, 1);
+			}
+			str_code_to_html("\"," JSONQUOTE("sfp_vendor") ":\"");
+			str_x_to_html(sfp_module_vendor[sfp]);
+			str_code_to_html("\"," JSONQUOTE("sfp_model") ":\"");
+			str_x_to_html(sfp_module_model[sfp]);
+			str_code_to_html("\"," JSONQUOTE("sfp_serial") ":\"");
+			str_x_to_html(sfp_module_serial[sfp]);
+			str_code_to_html("\"," JSONQUOTE("sfp_los") ":");
+			if (machine.sds_settings[sfp].sds_settings_t.sfp.pin_los == GPIO_NA) {
+				str_code_to_html("null");
+			} else {
+				bool_to_json(sfp_pins_last & (0x2 << (sfp << 2)));
+			}
+			if (sfp_ddm_inferred[sfp])
+				str_code_to_html("," JSONQUOTE("sfp_ddm_inferred") ":true");
+		} else {
+			bool_to_json(0);
+		}
+	} else if (port_to_sds_usage(i) == SDS_FIXED_LINK) {
+		str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("enabled") ": true," JSONQUOTE("adv") ":[");
+		uint8_t sds = port_to_sds(i);
+		switch (machine.sds_settings[sds].sds_settings_t.fl.mode) {
+			case SDS_10G_QXGMII:
+			case SDS_10G_USXGMII:
+			case SDS_10GBASER:
+				json_add_array_string_item(JSONQUOTE("10G"));
+				break;
+			case SDS_2G5_SGMII:
+			case SDS_2500BASEX:
+				json_add_array_string_item(JSONQUOTE("2.5G"));
+				break;
+			case SDS_SGMII:
+			case SDS_1000BASEX:
+				json_add_array_string_item(JSONQUOTE("1G"));
+				break;
+			case SDS_100FX:
+				json_add_array_string_item(JSONQUOTE("100M-FD"));
+				break;
+			default:
+		}
+		char_to_html(']');
+	} else {
+		send_copper_port(i);
+	}
+	str_code_to_html("," JSONQUOTE("mtu") ":\"0x");
+	reg_read_m(RTL8373_REG_MAC_L2_PORT_MAX_LEN + ((uint16_t) i << 8));
+	uint16_t mtu = SFR_DATA_U16 & 0x3fff;
+	byte_to_html(mtu >> 8);
+	byte_to_html(mtu & 0xff);
+	char_to_html('"');
 }
 
+/* At most two SerDes ports can carry SFP diagnostics. Even with 32-byte
+ * names, external calibration and full-width counters, two 720-byte SFP
+ * rows and seven 331-byte copper rows fit with the HTTP header. */
+_Static_assert(TCP_OUTBUF_SIZE >= 2 * 720 + 7 * 331 + 80, "port status buffer");
 
-void send_traffic(bool include_errors)
+static void send_port_rows(bool with_settings, bool include_errors)
 {
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
-	dbg_string("sending port counters\n");
 	char_to_html('[');
-
 	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
 		str_code_to_html("{" JSONQUOTE("port") ":");
 		itoa_html(machine.log_to_phys_port[i]);
+		if (with_settings)
+			port_settings(i);
 
 		str_code_to_html("," JSONQUOTE("link") ":\"");
 
@@ -1260,15 +1245,20 @@ void send_traffic(bool include_errors)
 		char_to_html('"');
 		char_to_html('}');
 
-		if(slen > TCP_OUTBUF_SIZE - 200) {	//arbitrary TODO workout good number
-			dbg_string("send_traffic truncated");
-			break;
-		}
-
 		if (i < MACHINE_MAX_PORT)
 			char_to_html(',');
 	}
 	char_to_html(']');
+}
+
+void send_ports(void)
+{
+	send_port_rows(true, true);
+}
+
+void send_traffic(bool include_errors)
+{
+	send_port_rows(false, include_errors);
 }
 
 void send_multicast(void)

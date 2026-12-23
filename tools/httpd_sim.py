@@ -672,20 +672,15 @@ class Handler(SimpleHTTPRequestHandler):
             }
 
     def _api_ports(self):
-        global last_called, machine_config
-        now = max(int(time.time()), last_called + 1)
-        elapsed = now - last_called
-        ports = []
-
-        for i in range(1, PORTS + 1):
-            n = i - 1
-            item = {
-                "port": i,
+        ports = self._api_traffic()
+        for item in ports:
+            i = item["port"]
+            item.update({
                 "name": "",
                 "isSFP": machine_config["is_sfp"][i] == 1,
                 "enabled": int(i % 4 != 0),
                 "mtu": f"0x{16383 if i % 2 else 1522:04x}",
-            }
+            })
 
             if machine_config["is_sfp"][i]:
                 item.update({
@@ -708,9 +703,6 @@ class Handler(SimpleHTTPRequestHandler):
                 else:
                     item["adv"] = [ "100M-HD" ]
 
-            ports.append(item)
-
-        last_called = now
         return ports
 
     def _api_multicast(self):
@@ -737,7 +729,6 @@ class Handler(SimpleHTTPRequestHandler):
                 rx_b[n] += rate * elapsed // 10_000_000
             item = {
                 "port": i,
-                "name": "",
                 "link": ("10G" if i == 1 else "100M-HD") if i % 2 else "DOWN",
                 "macs": "0x01",
                 "txG": f"0x{tx_g[n]:016x}",
