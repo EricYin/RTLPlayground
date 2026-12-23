@@ -69,7 +69,7 @@ a{color:var(--ac);text-decoration:none}
 #dirty:hover:not(:disabled){background:var(--sel);text-decoration:underline}
 .ctl{
   background:var(--panel2);border:1px solid var(--ctl-bd);border-radius:7px;
-  padding:5px 9px;min-height:var(--control-height);cursor:pointer;font-size:13px;white-space:nowrap;
+  padding:5px 9px;min-height:var(--control-height);cursor:pointer;font-size:13px;font-weight:400;white-space:nowrap;
 }
 button.pri{background:var(--ac);color:var(--acfg);border-color:transparent;font-weight:600}
 button.pri:hover,.ctl:hover{filter:brightness(1.07)}
@@ -85,13 +85,12 @@ section.tab.act{display:block}
 :where(.card,.stack)>:is(button.ctl,select.in){align-self:flex-start}
 :where(.card,.stack)>:is(p,div,span):empty{display:none}
 .card h2{font-size:14px;font-weight:650;color:var(--fg);text-wrap:balance}
-.card h3{font-size:14px;font-weight:600}
+.card h3,fieldset.stack>legend{font-size:14px;font-weight:600}
 .card h2:has(.hint){display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
 .card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);overflow-wrap:anywhere}
 .nowrap{white-space:nowrap}
 fieldset.stack{border:0;padding:0}
-fieldset.stack>legend{margin-bottom:var(--card-gap);padding:0;font-weight:600}
-#sy-reboot-fields>legend{font-size:13px;font-weight:400;line-height:1.45;color:var(--fg2)}
+fieldset.stack>legend{margin-bottom:var(--card-gap);padding:0}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 section.tab.act.grid2{display:grid}
 .grid2>.card{margin-bottom:0}
@@ -158,7 +157,7 @@ section.tab.act.grid2{display:grid}
 .mirror-ports{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .mirror-port{display:grid;gap:6px;min-width:0;border:1px solid var(--bd);border-radius:7px;padding:8px}
 .mirror-port .seg{display:grid;grid-template-columns:repeat(3,1fr) minmax(max-content,1fr)}
-.mirror-port .seg button{padding:4px 2px;white-space:nowrap}
+.mirror-port .seg button{padding-inline:2px;white-space:nowrap}
 @media (max-width:1000px){
   .mirror-ports{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -261,7 +260,7 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
   gap:4px var(--card-gap);align-items:center;justify-items:start;min-width:0;
 }
-.row>.lb,.toggle>.lb{color:var(--fg2);font-size:13px;overflow-wrap:anywhere}
+.lb{color:var(--fg2);font-size:13px;overflow-wrap:anywhere}
 .row>:not(.lb){min-width:0;max-width:100%}
 .toggle{display:flex;align-items:center;gap:var(--card-gap)}
 @container (max-width:42ch){
@@ -297,11 +296,11 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
 .switch input:checked+i{background:var(--ok)}
 .switch input:checked+i:before{transform:translateX(15px)}
 .switch input:focus-visible+i{outline:2px solid var(--ac);outline-offset:2px}
-.switch input:disabled+i{cursor:default}
-:root[data-theme="dark"] .switch input:disabled+i{
+.switch input:disabled+i{
+  cursor:default;
   background:var(--panel2);box-shadow:inset 0 0 0 1px var(--ctl-bd);
 }
-:root[data-theme="dark"] .switch input:disabled+i::before{background:var(--fg2)}
+.switch input:disabled+i::before{background:var(--fg2)}
 #port-strip{position:relative;isolation:isolate;flex:1;min-width:5rem}
 #strip{display:flex;gap:6px;overflow-x:auto}
 #dino-track{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -359,7 +358,7 @@ table.t .badge{max-width:100%;text-align:center;white-space:normal;word-break:ke
 .badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--ctl-bd);border-radius:7px;overflow:hidden}
 .seg button{
-  background:var(--panel);border:0;padding:3px 8px;cursor:pointer;font-size:12px;color:var(--fg2);
+  background:var(--panel);border:0;padding:4px 8px;cursor:pointer;font-size:12px;color:var(--fg2);
   border-right:1px solid var(--ctl-bd);
 }
 .seg button:last-child{border-right:0}
@@ -402,9 +401,9 @@ textarea.cfg{
   width:100%;min-height:clamp(200px,28vh,360px);background:var(--bg);border:1px solid var(--ctl-bd);border-radius:8px;
   padding:10px 12px;font:12px/1.5 ui-monospace,Consolas,monospace;resize:vertical;
 }
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.mono{font-family:ui-monospace,Consolas,monospace}
 .mut{color:var(--fg2)}
-.small{font-size:12px}
+.small,.mono:not(input){font-size:12px}
 .dangerzone{border-color:color-mix(in srgb,var(--bad) 40%,var(--bd))}
 button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
 :root[data-theme="dark"] :is(button:disabled,.in:disabled,#fwchoose:has(:disabled)){
@@ -552,14 +551,14 @@ applyTheme();
           <span class="switch"><input type="checkbox" id="stpen" disabled><i></i></span></label>
         <p class="small mono" id="stpids">-</p>
         <fieldset id="stpbridge" class="options" disabled>
-          <label><span class="small mut" data-i18n="stp_version">Version</span><select class="in" id="stpver"><option value="rstp">RSTP</option><option value="stp" data-i18n="stp_v_stp">STP compatible</option></select></label>
-          <label><span class="small mut" data-i18n="stp_pcs">Path cost</span><select class="in" id="stppcs"><option value="long" data-i18n="stp_pcs_long">Long (32 bit)</option><option value="short" data-i18n="stp_pcs_short">Short (16 bit)</option></select></label>
-          <label><span class="small mut" data-i18n="stp_bh">BPDUs while disabled</span><select class="in" id="stpbh"><option value="flood" data-i18n="stp_bh_flood">Flood</option><option value="filter" data-i18n="stp_bh_filter">Filter</option></select></label>
-          <label><span class="small mut" data-i18n="stp_prio">Bridge priority</span><select class="in" id="stpprio"></select></label>
-          <label><span class="small mut" data-i18n="stp_hello">Hello [s]</span><input class="in" id="stphello" type="number" min="1" max="10" required></label>
-          <label><span class="small mut" data-i18n="stp_maxage">Max age [s]</span><input class="in" id="stpmaxage" type="number" min="6" max="40" required></label>
-          <label><span class="small mut" data-i18n="stp_fwd">Forward delay [s]</span><input class="in" id="stpfwd" type="number" min="4" max="30" required></label>
-          <label><span class="small mut" data-i18n="stp_txhold">TX hold</span><input class="in" id="stptxhold" type="number" min="1" max="10" required></label>
+          <label><span class="lb" data-i18n="stp_version">Version</span><select class="in" id="stpver"><option value="rstp">RSTP</option><option value="stp" data-i18n="stp_v_stp">STP compatible</option></select></label>
+          <label><span class="lb" data-i18n="stp_pcs">Path cost</span><select class="in" id="stppcs"><option value="long" data-i18n="stp_pcs_long">Long (32 bit)</option><option value="short" data-i18n="stp_pcs_short">Short (16 bit)</option></select></label>
+          <label><span class="lb" data-i18n="stp_bh">BPDUs while disabled</span><select class="in" id="stpbh"><option value="flood" data-i18n="stp_bh_flood">Flood</option><option value="filter" data-i18n="stp_bh_filter">Filter</option></select></label>
+          <label><span class="lb" data-i18n="stp_prio">Bridge priority</span><select class="in" id="stpprio"></select></label>
+          <label><span class="lb" data-i18n="stp_hello">Hello [s]</span><input class="in" id="stphello" type="number" min="1" max="10" required></label>
+          <label><span class="lb" data-i18n="stp_maxage">Max age [s]</span><input class="in" id="stpmaxage" type="number" min="6" max="40" required></label>
+          <label><span class="lb" data-i18n="stp_fwd">Forward delay [s]</span><input class="in" id="stpfwd" type="number" min="4" max="30" required></label>
+          <label><span class="lb" data-i18n="stp_txhold">TX hold</span><input class="in" id="stptxhold" type="number" min="1" max="10" required></label>
         </fieldset>
         <button class="ctl pri" id="stpbapply" data-i18n="stp_bridge_apply" disabled>Apply bridge settings</button>
         <p class="small mut" data-i18n="stp_prio_note">Lower priority wins the root election (default 8 = 32768). Settings apply immediately; use Save to flash to keep them.</p>
@@ -710,14 +709,14 @@ applyTheme();
       <form class="card match-control-width" id="acl-editor">
         <h2 data-i18n="acl_editor">Add or replace a rule</h2>
         <div class="options">
-          <label><span class="small mut" data-i18n="acl_rule">Rule</span><input class="in sm" id="acl-id" type="number" min="1" max="64" value="1" required></label>
-          <label><span class="small mut" data-i18n="acl_mode">Mode</span><select class="in" id="acl-mode"><option value="normal" data-i18n="acl_normal">Normal</option><option value="not" data-i18n="acl_not">Invert match (NOT)</option><option value="and" data-i18n="acl_and">Join previous (AND)</option></select></label>
+          <label><span class="lb" data-i18n="acl_rule">Rule</span><input class="in sm" id="acl-id" type="number" min="1" max="64" value="1" required></label>
+          <label><span class="lb" data-i18n="acl_mode">Mode</span><select class="in" id="acl-mode"><option value="normal" data-i18n="acl_normal">Normal</option><option value="not" data-i18n="acl_not">Invert match (NOT)</option><option value="and" data-i18n="acl_and">Join previous (AND)</option></select></label>
         </div>
         <p class="small mut" data-i18n="acl_ingress_note">Ingress ports: leave all unchecked to apply to every front panel port.</p>
         <div class="acl-picks" id="acl-ports"></div>
-        <h2 data-i18n="acl_matches">Match all</h2><div class="stack" id="acl-matches"></div>
+        <h3 data-i18n="acl_matches">Match all</h3><div class="stack" id="acl-matches"></div>
         <button class="ctl" type="button" id="acl-add-match" data-i18n="acl_add_match">Add match</button>
-        <div class="stack" id="acl-action-section"><h2 data-i18n="acl_actions">Actions</h2><div class="stack" id="acl-actions"></div>
+        <div class="stack" id="acl-action-section"><h3 data-i18n="acl_actions">Actions</h3><div class="stack" id="acl-actions"></div>
           <button class="ctl" type="button" id="acl-add-action" data-i18n="acl_add_action">Add action</button>
           <p class="small mut" data-i18n="acl_interrupt_note">A rule with only interrupt or GPIO actions drops matching frames. Add Permit to keep forwarding.</p></div>
         <p class="small mut" data-i18n="acl_limits">Each entry allows 14 words and 126 bytes. Split larger matches into following AND entries; incompatible templates also require AND.</p>
@@ -891,7 +890,7 @@ applyTheme();
               <span class="small mut" id="sy-snmp-enabled"></span>
             </span>
           </label>
-          <label class="row"><span class="lb" data-i18n="snmp_manager">Allowed manager</span><input class="in mono" id="sy-snmp-manager" maxlength="18" placeholder="192.0.2.250/32" aria-describedby="sy-snmp-manager-note"></label>
+          <label class="row"><span class="lb" data-i18n="snmp_manager">Allowed manager</span><input class="in" id="sy-snmp-manager" maxlength="18" placeholder="192.0.2.250/32" aria-describedby="sy-snmp-manager-note"></label>
           <p class="small mut" id="sy-snmp-manager-note" data-i18n="snmp_manager_note">Manager IP or network in CIDR notation. Use /32 for one host.</p>
           <label class="row"><span class="lb" data-i18n="snmp_community">Community</span><input class="in" id="sy-snmp-secret" type="password" maxlength="32" autocomplete="new-password" aria-describedby="sy-snmp-community"></label>
           <p class="small mut" id="sy-snmp-community"></p>
@@ -931,7 +930,7 @@ applyTheme();
                 <label><input type="checkbox"><span data-i18n="sy_sun">Sun</span></label>
               </div>
               <label class="row"><span class="lb" data-i18n="sy_reboot_time">Reboot time</span>
-                <input class="in mono" id="sy-reboot-time" type="time" required></label>
+                <input class="in" id="sy-reboot-time" type="time" required></label>
               <p class="small mut" data-i18n="sy_reboot_note">Select the days to reboot. Clear all days to disable. The switch clock must be set.</p>
               <button class="ctl pri" type="submit" data-i18n="c_apply">Apply</button>
             </fieldset>
@@ -1052,7 +1051,7 @@ applyTheme();
             </select>
           </label>
           <label class="row"><span class="lb" data-i18n="ping_target">Target address</span>
-            <input class="in mono" id="ping-target" size="24" maxlength="47" spellcheck="false" required>
+            <input class="in" id="ping-target" size="24" maxlength="47" spellcheck="false" required>
           </label>
           <label class="row"><span class="lb" data-i18n="ping_count">Packet count</span>
             <span class="actions">

@@ -1329,7 +1329,7 @@ export function setupAcl() {
             var above = parent.classList.contains("options");
             parent.appendChild(
                 h("label", above ? null : { class: "row" }, [
-                    h("span", { class: above ? "small mut" : "lb", text: t(key) }),
+                    h("span", { class: "lb", text: t(key) }),
                     control,
                 ])
             );

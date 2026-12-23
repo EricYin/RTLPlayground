@@ -3631,7 +3631,7 @@ function buildMirror() {
         });
         seg.children[0].classList.add("on");
         ports.appendChild(h("div", { class: "mirror-port", role: "group", "aria-label": label }, [
-            h("span", { class: "small mut", text: label }), seg
+            h("span", { class: "lb", text: label }), seg
         ]));
     })(q);
 }
@@ -3843,16 +3843,18 @@ function buildLag() {
         var card = h("fieldset", {class: "card match-control-width"});
         card.appendChild(h("h2", { text: t("lag_group", {n: g}) }));
         var ms = h("select", { class: "in", id: "lgm" + g });
+        var status = h("p", {id: "lgs" + g});
         ms.appendChild(h("option", { value: "static", text: t("lag_static") }));
         ms.appendChild(h("option", { value: "lacp", text: "LACP" }));
         ms.addEventListener("change", function() {
-            $("lgs" + g).textContent = ms.value === "lacp" ? t("lacp_hint") : ""
+            status.className = "small mut";
+            status.textContent = ms.value === "lacp" ? t("lacp_hint") : "";
         });
         card.appendChild(h("label", {class: "row"}, [
             h("span", {class: "lb", text: t("lag_mode")}), ms
         ]));
-        card.appendChild(h("p", {class: "mono", id: "lgs" + g}));
-        var pr = h("span", {class: "picks small"});
+        card.appendChild(status);
+        var pr = h("span", {class: "picks"});
         for (var p = 1; p <= S.n; p++) {
             pr.appendChild(h("label", null, [
                 h("input", {type: "checkbox",id: "lg" + g + "p" + p}), 
@@ -3863,7 +3865,7 @@ function buildLag() {
             h("span", {class: "lb", id: "lg-ports-" + g, text: t("c_port")}), pr
         ]));
 
-        var hr = h("span", {class: "picks small"});
+        var hr = h("span", {class: "picks"});
         HASHF.forEach(function(f) {
             hr.appendChild(h("label", null, [h("input", {
                 type: "checkbox",
@@ -3902,7 +3904,9 @@ function lagLoad() {
             };
             
             $("lgm" + g).value = l.type;
-            $("lgs" + g).textContent = l.type == "lacp" ? t("lacp_agg") + " " + (l.valid ? l.aggregator : "(" + t("lacp_neg") + ")") + ", " + t("lacp_members") + " " + l.active_members.join(" ") : "";
+            var status = $("lgs" + g);
+            status.className = "mono";
+            status.textContent = l.type == "lacp" ? t("lacp_agg") + " " + (l.valid ? l.aggregator : "(" + t("lacp_neg") + ")") + ", " + t("lacp_members") + " " + l.active_members.join(" ") : "";
             var hash = parseInt(l.hash, 16);
             HASHF.forEach(function(f, i) {
                 $("lg" + g + "h" + f).checked = !!((hash >> i) & 1)
