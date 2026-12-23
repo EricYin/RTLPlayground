@@ -85,7 +85,7 @@ section.tab.act{display:block}
 :where(.card,.stack)>:is(button.ctl,select.in){align-self:flex-start}
 :where(.card,.stack)>:is(p,div,span):empty{display:none}
 .card h2{font-size:14px;font-weight:650;color:var(--fg);text-wrap:balance}
-.card h3,fieldset.stack>legend{font-size:14px;font-weight:600}
+.card h3,fieldset.stack>legend:not(.lb){font-size:14px;font-weight:600}
 .card h2:has(.hint){display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
 .card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);overflow-wrap:anywhere}
 .nowrap{white-space:nowrap}
@@ -263,14 +263,14 @@ table.t :is(select.in,input[type=time]){width:max-content}
   content:"";position:absolute;width:15px;height:15px;border-radius:50%;
   left:2px;top:2px;background:var(--panel);transition:.15s;
 }
-.switch input:checked+i{background:var(--ok)}
+.switch input:enabled:checked+i{background:var(--ok)}
 .switch input:checked+i:before{transform:translateX(15px)}
 .switch input:focus-visible+i{outline:2px solid var(--ac);outline-offset:2px}
-.switch input:disabled+i{
-  cursor:default;
+.switch input:disabled+i{cursor:default}
+.switch input:enabled:not(:checked)+i{
   background:var(--panel2);box-shadow:inset 0 0 0 1px var(--ctl-bd);
 }
-.switch input:disabled+i::before{background:var(--fg2)}
+.switch input:enabled:not(:checked)+i::before{background:var(--fg2)}
 #port-strip{position:relative;isolation:isolate;flex:1;min-width:5rem}
 #strip{display:flex;gap:6px;overflow-x:auto}
 #dino-track{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -881,7 +881,7 @@ applyTheme();
         <div class="card dangerzone" id="sy-maintenance-card"><h2 data-i18n="sy_maint">Maintenance</h2>
           <form id="sy-reboot-form">
             <fieldset id="sy-reboot-fields" class="stack" disabled>
-              <legend data-i18n="sy_reboot_schedule">Scheduled reboot</legend>
+              <legend class="lb" data-i18n="sy_reboot_schedule">Scheduled reboot</legend>
               <div class="picks">
                 <label><input type="checkbox"><span data-i18n="sy_mon">Mon</span></label>
                 <label><input type="checkbox"><span data-i18n="sy_tue">Tue</span></label>
