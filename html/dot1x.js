@@ -141,6 +141,7 @@ export function initDot1x() {
                     ]);
                     tr.insertCell().append(mb, h("span", {text: "-"}));
                     for (var i = 0; i < 3; i++) tr.insertCell();
+                    labelPortRow(tr);
                 });
             }
             s.ports.forEach(function(p, i) {

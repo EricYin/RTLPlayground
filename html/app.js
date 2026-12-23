@@ -371,6 +371,7 @@ var LANG = {
         bw_in_err: "Ingress limit must be 0.016-10000 Mbit/s",
         bw_out_err: "Egress limit must be 0.016-10000 Mbit/s",
         sc_title: "Storm control",
+        sc_unit: "Rate unit",
         sc_h: "per port and traffic type, empty = off",
         sc_bcast: "Broadcast",
         sc_mcast: "Multicast",
@@ -900,6 +901,7 @@ var LANG = {
         bw_in_err: "入口限速范围为 0.016-10000 Mbit/s",
         bw_out_err: "出口限速范围为 0.016-10000 Mbit/s",
         sc_title: "风暴控制",
+        sc_unit: "速率单位",
         sc_h: "按端口和流量类型设置，留空表示关闭",
         sc_bcast: "广播",
         sc_mcast: "组播",
@@ -2302,6 +2304,19 @@ function speedLabel(s) {
     return s.replace(" full", " " + t("c_full")).replace(" half", " " + t("c_half"));
 }
 
+// Name controls when building the row, using the same translated headers the user sees.
+function labelPortRow(row, group) {
+    var columns = row.closest("table").tHead.rows[0].cells;
+    var prefix = group || t("c_port") + " " + row.cells[0].textContent;
+    row.querySelectorAll("input,select").forEach(function(field) {
+        var index = field.closest("td").cellIndex;
+        var label = columns[index].textContent;
+        if (columns[index].hasAttribute("data-unit")) label = columns[index - 1].textContent + " " + label;
+        if (field.matches(".rate-field select")) label += " " + t("sc_unit");
+        field.setAttribute("aria-label", prefix + " " + label);
+    });
+}
+
 function buildPorts() {
     var tb = $("ptable").tBodies[0];
     if (tb.rows.length || !S.n) return;
@@ -2364,6 +2379,7 @@ function buildPorts() {
                 applyPort(i)
             }
         }));
+        labelPortRow(tr);
     });
 }
 
@@ -2589,6 +2605,7 @@ function stpBuild(ports) {
                 stpApplyPort(p)
             }
         }));
+        labelPortRow(tr, pt.lag ? stpName(pt) : null);
         var sr = st.insertRow();
         sr.insertCell().textContent = stpName(pt);
         ["ro", "st", "db", "dp", "dc", "oe", "op", "pv"].forEach(function(k) {
@@ -3090,6 +3107,27 @@ async function vlanUpdate(command, select = vlanSelected?.id) {
     }
 }
 
+function segments(id, label, options) {
+    return h("span", {class: "seg", id: id, role: "group", "aria-label": label},
+        options.map(function([text, name], i) {
+            return h("button", {
+                type: "button", text: text, value: i,
+                "aria-label": name || text, "aria-pressed": i === 0,
+                onclick: function() { segSet(id, i); }
+            });
+        }));
+}
+
+function segSet(id, value) {
+    Array.from($(id).children).forEach(function(button, i) {
+        button.setAttribute("aria-pressed", i === value);
+    });
+}
+
+function segVal(id) {
+    return Number($(id).querySelector('[aria-pressed="true"]').value);
+}
+
 function buildVlanEdit() {
     var table = $("vedit"), tb = table.tBodies[0];
     if (tb.rows.length || !S.n) return;
@@ -3102,41 +3140,17 @@ function buildVlanEdit() {
     rM.insertCell().textContent = t("v_member");
     var rP = tb.insertRow();
     rP.insertCell().textContent = t("v_pvid");
-    for (var p = 1; p <= S.n; p++)(function(p) {
+    for (var p = 1; p <= S.n; p++) {
         hd.appendChild(h("th", {scope: "col", text: p}));
-        var seg = h("span", {
-            class: "seg",
-            id: "vm" + p
-        });
-        ["-", "U", "T"].forEach(function(s, ix) {
-            seg.appendChild(h("button", {
-                text: s,
-                "data-v": ix,
-                onclick: function() {
-                    seg.querySelectorAll("button").forEach(function(b) {
-                        b.classList.remove("on")
-                    });
-                    this.classList.add("on");
-                }
-            }));
-        });
-        seg.children[0].classList.add("on");
+        var seg = segments("vm" + p, t("c_port") + " " + p + " VLAN", [
+            ["-", t("c_offc")], ["U", t("v_untagged")], ["T", t("v_tagged")]
+        ]);
         rN.insertCell().textContent = S.ports[p - 1].name;
         rM.insertCell().appendChild(seg);
         rP.insertCell().appendChild(h("span", {
             id: "vp" + p
         }));
-    })(p);
-}
-
-function segVal(p) {
-    return Number($("vm" + p).querySelector("button.on").getAttribute("data-v"));
-}
-
-function segSet(p, v) {
-    $("vm" + p).querySelectorAll("button").forEach(function(b, i) {
-        b.classList.toggle("on", i === v)
-    });
+    }
 }
 
 function vlanSelect(entry) {
@@ -3145,7 +3159,7 @@ function vlanSelect(entry) {
     if (entry) entry.row.classList.add("sel");
     $("vtitle").textContent = entry ? "VLAN " + entry.id + (entry.name ? " (" + entry.name + ")" : "") : "";
     for (var p = 1; p <= S.n; p++) {
-        segSet(p, !entry ? 0 : entry.tagged_members.includes(p) ? 2 : entry.untagged_members.includes(p) ? 1 : 0);
+        segSet("vm" + p, !entry ? 0 : entry.tagged_members.includes(p) ? 2 : entry.untagged_members.includes(p) ? 1 : 0);
         $("vp" + p).textContent = entry ? t(entry.pvid.includes(p) ? "v_pvid_yes" : "v_pvid_no") : "";
     }
     $("vmgmtpromote").checked = !!entry && entry.id === vlanManagement;
@@ -3164,7 +3178,7 @@ function vlanApply() {
         tagged = [],
         untagged = [];
     for (var p = 1; p <= S.n; p++) {
-        var mode = segVal(p);
+        var mode = segVal("vm" + p);
         if (mode === 1) untagged.push(p);
         if (mode === 2) tagged.push(p);
     }
@@ -3180,7 +3194,7 @@ function vlanApply() {
         untagged.join() !== current.untagged_members.join();
     if (changed) {
         for (var lag of vlanLags) {
-            if (lag.members.some(port => segVal(port) !== segVal(lag.members[0]))) {
+            if (lag.members.some(port => segVal("vm" + port) !== segVal("vm" + lag.members[0]))) {
                 toast(t("v_lag"), "err");
                 return;
             }
@@ -3611,29 +3625,15 @@ function buildMirror() {
         text: t("c_port") + " " + p
     }));
     var ports = $("mirror-ports");
-    for (var q = 1; q <= S.n; q++)(function(q) {
+    for (var q = 1; q <= S.n; q++) {
         var label = t("c_port") + " " + q;
-        var seg = h("span", {
-            class: "seg",
-            id: "mm" + q
-        });
-        ["-", "RX", "TX", t("m_both")].forEach(function(s, ix) {
-            seg.appendChild(h("button", {
-                text: s,
-                "data-v": ix,
-                onclick: function() {
-                    seg.querySelectorAll("button").forEach(function(b) {
-                        b.classList.remove("on")
-                    });
-                    this.classList.add("on");
-                }
-            }));
-        });
-        seg.children[0].classList.add("on");
-        ports.appendChild(h("div", { class: "mirror-port", role: "group", "aria-label": label }, [
+        var seg = segments("mm" + q, label, [
+            ["-", t("c_offc")], ["RX"], ["TX"], [t("m_both")]
+        ]);
+        ports.appendChild(h("div", {class: "mirror-port"}, [
             h("span", { class: "lb", text: label }), seg
         ]));
-    })(q);
+    }
 }
 
 function mirrorLoad() {
@@ -3644,9 +3644,7 @@ function mirrorLoad() {
         if (m.enabled) $("mport").value = m.mirrorPort;
         for (var p = 1; p <= S.n; p++) {
             var v = (m.mirror_rx.includes(p) ? 1 : 0) + (m.mirror_tx.includes(p) ? 2: 0);
-            $("mm" + p).querySelectorAll("button").forEach(function(b, i) {
-                b.classList.toggle("on", i === v)
-            });
+            segSet("mm" + p, v);
         }
         $("mapply").disabled = false;
         $("moff").disabled = false;
@@ -3658,7 +3656,7 @@ $("mapply").addEventListener("click", function() {
         any = false;
     for (var p = 1; p <= S.n; p++) {
         if (String(p) === mp) continue;
-        var v = Number($("mm" + p).querySelector("button.on").getAttribute("data-v"));
+        var v = segVal("mm" + p);
         if (v === 1) {
             cmd += " " + p + "r";
             any = true;
@@ -4009,6 +4007,7 @@ function lldpLoad() {
             sw.firstChild.checked = p.permitted;
             tr.insertCell().appendChild(sw);
             tr.insertCell().textContent = p.name;
+            labelPortRow(tr);
         });
     });
 }
@@ -4047,6 +4046,7 @@ function eeeLoad() {
                             .then(eeeLoad).catch(function() {});
                     }}), h("i")
                 ]));
+                labelPortRow(tr);
             });
         }
         s.forEach(function(p, i) {
@@ -4113,6 +4113,7 @@ function bwLoad(port) {
                     bwApply(n)
                 }
             }));
+            labelPortRow(tr);
         });
     });
 }
@@ -4191,6 +4192,7 @@ function scLoad() {
                         scApply(n)
                     }
                 }));
+                labelPortRow(tr);
             });
         }
         s.forEach(function(p) {
