@@ -2200,8 +2200,13 @@ async function readPages(load, key, first, last) {
 }
 
 function getVlans() {
-    return readPages(function(index) {
-        return getJSON("/vlanlist.json" + (index === 1 ? "" : "?from=" + index));
+    var pvid;
+    return readPages(async function(index) {
+        var page = await getJSON("/vlanlist.json" + (index === 1 ? "" : "?from=" + index));
+        if (!Array.isArray(page.pvid) || (pvid && pvid.join() !== page.pvid.join()))
+            throw new Error(t("v_members_unavailable"));
+        pvid = page.pvid;
+        return page;
     }, "vlan", 1, 4094);
 }
 
@@ -3017,8 +3022,7 @@ function vlanRow(entry) {
         text: String(entry.id) + (management ? " (" + t("v_mgmt") + ")" : "")
     }));
     tr.insertCell().textContent = entry.name || "";
-    var d = entry.members;
-    for (var ports of [d.tagged_members.concat(d.untagged_members), d.tagged_members, d.untagged_members, d.pvid])
+    for (var ports of [entry.tagged_members.concat(entry.untagged_members), entry.tagged_members, entry.untagged_members, entry.pvid])
         tr.insertCell().textContent = rangeStr(ports.sort());
     var actions = h("span", {class: "actions"});
     var cell = tr.insertCell();
@@ -3065,18 +3069,20 @@ async function vlanUpdate(command, select = vlanSelected?.id) {
             }
         }
         var list = await getVlans();
+        if (curTab !== "vlan") return;
+        if (list.pvid.length !== S.n) throw new Error();
         vlanLags = (await getJSON("/lag.json")).lags;
-        for (var entry of list.vlan) {
-            if (curTab !== "vlan") return;
-            entry.members = await getJSON("/vlan.json?vid=" + entry.id);
-            if (entry.members.name !== entry.name) throw new Error();
-        }
+        if (curTab !== "vlan") return;
         vlanManagement = list.mgmt;
         $("vempty").hidden = !!list.vlan.length;
         for (var item of list.vlan) {
+            item.pvid = [];
             vlanEntries.set(item.id, item);
-            vlanRow(item);
         }
+        list.pvid.forEach(function(vid, index) {
+            vlanEntries.get(vid)?.pvid.push(index + 1);
+        });
+        list.vlan.forEach(vlanRow);
         $("vlan_add").disabled = false;
         vlanSelect(vlanEntries.get(select) || list.vlan[0]);
         $("vapply").disabled = !vlanSelected;
@@ -3118,7 +3124,7 @@ function buildVlanEdit() {
             }));
         });
         seg.children[0].classList.add("on");
-        rN.insertCell().appendChild(document.createTextNode((S.ports.filter(x => x.port == p)[0]).name));
+        rN.insertCell().textContent = S.ports[p - 1].name;
         rM.insertCell().appendChild(seg);
         rP.insertCell().appendChild(h("span", {
             id: "vp" + p
@@ -3139,16 +3145,15 @@ function segSet(p, v) {
 function vlanSelect(entry) {
     if (vlanSelected) vlanSelected.row.classList.remove("sel");
     vlanSelected = entry;
-    var d = entry && entry.members;
     if (entry) entry.row.classList.add("sel");
     $("vtitle").textContent = entry ? "VLAN " + entry.id + (entry.name ? " (" + entry.name + ")" : "") : "";
     for (var p = 1; p <= S.n; p++) {
-        segSet(p, !d ? 0 : d.tagged_members.includes(p) ? 2 : d.untagged_members.includes(p) ? 1 : 0);
-        $("vp" + p).textContent = d ? t(d.pvid.includes(p) ? "v_pvid_yes" : "v_pvid_no") : "";
+        segSet(p, !entry ? 0 : entry.tagged_members.includes(p) ? 2 : entry.untagged_members.includes(p) ? 1 : 0);
+        $("vp" + p).textContent = entry ? t(entry.pvid.includes(p) ? "v_pvid_yes" : "v_pvid_no") : "";
     }
     $("vmgmtpromote").checked = !!entry && entry.id === vlanManagement;
-    $("vmgmtpromote").disabled = !d || $("vmgmtpromote").checked;
-    $("vedit").inert = !d;
+    $("vmgmtpromote").disabled = !entry || $("vmgmtpromote").checked;
+    $("vedit").inert = !entry;
 }
 
 function vlan2str(i, n, t, u) {
@@ -3170,9 +3175,9 @@ function vlanApply() {
         toast(t("v_nomember"), "err");
         return;
     }
-    var current = vlanSelected.members;
+    var current = vlanSelected;
     var moved = untagged.filter(port => !current.untagged_members.includes(port));
-    var management = vlanEntries.get(vlanManagement)?.members;
+    var management = vlanEntries.get(vlanManagement);
     var affected = !vlanManagement || vid === vlanManagement;
     var changed = tagged.join() !== current.tagged_members.join() ||
         untagged.join() !== current.untagged_members.join();
@@ -3186,13 +3191,12 @@ function vlanApply() {
         // Establish the new membership before removing the old untagged path.
         cmds.push(vlan2str(vid, vlanSelected.name, tagged, untagged));
     }
-    for (var entry of vlanEntries.values()) {
+    for (var row of vlanEntries.values()) {
         if (!moved.length) break;
-        if (entry === vlanSelected) continue;
-        var row = entry.members;
+        if (row === current) continue;
         var remaining = row.untagged_members.filter(port => !moved.includes(port));
         if (remaining.length !== row.untagged_members.length) {
-            cmds.push(vlan2str(entry.id, entry.name, row.tagged_members, remaining));
+            cmds.push(vlan2str(row.id, row.name, row.tagged_members, remaining));
             if (row === management) affected = true;
         }
     }

@@ -506,16 +506,16 @@ returns HTTP 503. Discard the incomplete list and restart the scan.
 
 ```json
 {
-    "mgmt":1,"vlan":[
-        {"id":1,"name":""},
-        {"id":2,"name":"vlanTwo"},
-        ...
+    "mgmt":1,"pvid":[1,1,2,2,1,1],"vlan":[
+        {"id":1,"name":"","untagged_members":[1,2,5,6],"tagged_members":[]},
+        {"id":2,"name":"vlanTwo","untagged_members":[3,4],"tagged_members":[5]}
     ]
 }
 ```
 | Property | Description
 |----------|------------
 | `mgmt` | The management VLAN ID
+| `pvid` | Configured PVIDs in physical port order, starting at port 1. Discard the scan if this array or `mgmt` changes between pages.
 | `vlan` | Array of VLAN objects
 
 ### VLAN Objects
@@ -524,3 +524,5 @@ returns HTTP 503. Discard the incomplete list and restart the scan.
 |----------|------------
 | `id` | The VLAN id
 | `name` | The VLAN name
+| `untagged_members` | Physical ports transmitting untagged frames
+| `tagged_members` | Physical ports transmitting tagged frames

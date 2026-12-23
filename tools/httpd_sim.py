@@ -820,12 +820,11 @@ class Handler(SimpleHTTPRequestHandler):
         return [f"0x{0x1234 + i:016x}" for i in range(N_COUNTERS)]
 
     def _api_vlanlist(self):
-        return {"mgmt": state["mgmt_vlan"], "vlan": [
-            {"id": vid, "name": vlan["name"],
-             "untagged_members": vlan["untagged_members"],
-             "tagged_members": vlan["tagged_members"]}
-            for vid, vlan in sorted(state["vlans"].items())
-        ]}
+        return {
+            "mgmt": state["mgmt_vlan"],
+            "pvid": [state["pvid"][port] for port in range(1, PORTS + 1)],
+            "vlan": [{"id": vid, **vlan} for vid, vlan in sorted(state["vlans"].items())],
+        }
 
     def _api_vlan(self, query):
         vid = int(query["vid"][0])

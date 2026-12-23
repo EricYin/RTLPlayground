@@ -376,17 +376,30 @@ void table_unavailable(void) __banked
 			     "Content-Type: text/plain\r\n\r\nSwitch table timed out\n");
 }
 
-static void vlan_members_json(__xdata uint16_t members, __xdata uint16_t untagged)
+static void port_mask_to_html(__xdata uint16_t ports)
 {
-	str_code_to_html(JSONQUOTE("untagged_members") ":[");
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
-		if (members & untagged & PORT_BIT(i))
-			json_add_array_uint_item(machine.log_to_phys_port[i]);
+	char_to_html('[');
+	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++)
+		if ((ports & PORT_BIT(port)) && machine.log_to_phys_port[port] != NOP)
+			json_add_array_uint_item(machine.log_to_phys_port[port]);
+	char_to_html(']');
+}
 
-	str_code_to_html("]," JSONQUOTE("tagged_members") ":[");
-	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
-		if (members & ~untagged & PORT_BIT(i))
-			json_add_array_uint_item(machine.log_to_phys_port[i]);
+/* Both endpoints use the same configured table word and name. */
+static void vlan_fields(uint16_t vlan)
+{
+	__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
+	__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
+	__xdata uint16_t n = vlan_name(vlan);
+
+	str_code_to_html(JSONQUOTE("name") ":\"");
+	if (n != 0xffff)
+		while (vlan_names[n] && vlan_names[n] != ' ')
+			json_char_to_html(vlan_names[n++]);
+	str_code_to_html("\"," JSONQUOTE("untagged_members") ":");
+	port_mask_to_html(members & untagged);
+	str_code_to_html("," JSONQUOTE("tagged_members") ":");
+	port_mask_to_html(members & ~untagged);
 }
 
 bool send_vlan(uint16_t vlan)
@@ -405,17 +418,9 @@ bool send_vlan(uint16_t vlan)
 
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	dbg_string("sending VLAN\n");
-	__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
-	__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
 	char_to_html('{');
-	vlan_members_json(members, untagged);
-	str_code_to_html("]," JSONQUOTE("name") ":\"");
-	__xdata uint16_t n = vlan_name(vlan);
-	if (n != 0xffff)
-		while (vlan_names[n] && vlan_names[n] != ' ')
-			json_char_to_html(vlan_names[n++]);
-
-	str_code_to_html("\"," JSONQUOTE("pvid") ":[");
+	vlan_fields(vlan);
+	str_code_to_html("," JSONQUOTE("pvid") ":[");
 	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++) {
 		if (port_pvid_configured(i) == vlan) { // i is _logical port_
 			json_add_array_uint_item(machine.log_to_phys_port[i]);
@@ -1266,15 +1271,6 @@ void send_traffic(bool include_errors)
 	char_to_html(']');
 }
 
-static void multicast_ports_to_html(__xdata uint16_t ports)
-{
-	char_to_html('[');
-	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++)
-		if ((ports & PORT_BIT(port)) && machine.log_to_phys_port[port] != NOP)
-			json_add_array_uint_item(machine.log_to_phys_port[port]);
-	char_to_html(']');
-}
-
 void send_multicast(void)
 {
 	/* MIB order for each port: broadcast RX/TX, multicast RX/TX. */
@@ -1300,9 +1296,9 @@ void send_multicast(void)
 			byte_to_html(group.mac[j]);
 		}
 		str_code_to_html("\",\"members\":");
-		multicast_ports_to_html(group.members);
+		port_mask_to_html(group.members);
 		str_code_to_html(",\"forward\":");
-		multicast_ports_to_html(group.forwarding);
+		port_mask_to_html(group.forwarding);
 		char_to_html('}');
 	}
 	str_code_to_html("],\"activity\":[");
@@ -1327,15 +1323,19 @@ void send_multicast(void)
 
 void send_vlanlist(uint16_t start)
 {
-	/* Reserve space for a full entry, comma and optional continuation. */
 	__xdata uint16_t i;
-	__xdata uint16_t n;
-	uint8_t first = 1;
 
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("mgmt") ":");
 	itoa16_html(management_vlan);
-	str_code_to_html("," JSONQUOTE("vlan") ":[");
+	/* Read configured PVIDs once per page, in panel order. */
+	str_code_to_html("," JSONQUOTE("pvid") ":[");
+	for (uint8_t port = 1; port <= MACHINE_MAX_PORT - MACHINE_MIN_PORT + 1; port++) {
+		if (port != 1)
+			char_to_html(',');
+		itoa16_html(port_pvid_configured(phys_to_log_port(port)));
+	}
+	str_code_to_html("]," JSONQUOTE("vlan") ":[");
 
 	for (i = start; i < 4095; i++) {
 		if (vlan_get_configured(i) < 0) {
@@ -1345,31 +1345,19 @@ void send_vlanlist(uint16_t start)
 		if (!(sfr_data[0] & 0x02)) /* bit 1: VLAN table entry valid */
 			continue;
 
-		if (slen + CMD_BUF_SIZE + 32 > TCP_OUTBUF_SIZE)
+		/* A name can fill most of a command. Allow another 104 bytes
+		 * for the object, nine single-digit members and the cursor. */
+		if (slen + CMD_BUF_SIZE + 104 > TCP_OUTBUF_SIZE)
 			break;
 
-		if (!first)
+		if (outbuf[slen - 1] != '[')
 			char_to_html(',');
-		first = 0;
 
 		str_code_to_html("{" JSONQUOTE("id") ":");
 		itoa16_html(i);
-		str_code_to_html("," JSONQUOTE("name") ":\"");
-
-		n = vlan_name(i);
-		if (n != 0xffff) {
-			while (vlan_names[n] && vlan_names[n] != ' ')
-				json_char_to_html(vlan_names[n++]);
-		}
-
-		char_to_html('"');
 		char_to_html(',');
-		__xdata uint16_t members = ((uint16_t)sfr_data[2] << 8) | sfr_data[3];
-		__xdata uint16_t untagged = ((uint16_t)sfr_data[1] << 6) | (sfr_data[2] >> 2);
-		vlan_members_json(members, untagged);
-		char_to_html(']');
+		vlan_fields(i);
 		char_to_html('}');
-
 	}
 	char_to_html(']');
 	if (i < 4095) {
