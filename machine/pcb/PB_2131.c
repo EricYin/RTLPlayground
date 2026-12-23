@@ -20,13 +20,12 @@ __code const struct machine machine = {
 	.high_leds = { .mux = LED_27 | LED_28_SYS | LED_29, .enable = LED_28_SYS | LED_29 },
 	.port_led_set = { 0, 0, 0, 1, 0, 0, 0, 0, 1},
 	.led_sets = {
-		{/* RJ45: Amber*/
-			LEDS_2G5 | LEDS_LINK,
-			/* Green */
-			LEDS_2G5 | LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
+		{ /* RJ45 LED0 is yellow, LED1 is green. */
+			LEDS_2G5 | LEDS_LINK | LEDS_ACT,
+			LEDS_1G | LEDS_100M | LEDS_10M | LEDS_LINK | LEDS_ACT,
 			0,
 			0,
-		}, { /* SFP PORT: SINGLE GREEN LED */
+		}, { /* One link/activity indicator per SFP cage at every supported speed. */
 			LEDS_10G | LEDS_5G | LEDS_2G5 | LEDS_1G | LEDS_100M | LEDS_LINK | LEDS_ACT,
 			0,
 			0,
