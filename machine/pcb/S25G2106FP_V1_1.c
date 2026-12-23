@@ -20,9 +20,20 @@ __code const struct machine machine = {
 	.high_leds = { .mux = LED_27 | LED_29, .enable = LED_29 },
 	.port_led_set = {0, 0, 0, 1, 0, 0, 0, 0, 0},
 	.led_sets = {
-		// Factory LED registers 0x6548/0x6540, 0x6544/0x653c and 0x6528.
-		{0x000f017fUL, LEDS_1G | LEDS_LINK, LEDS_2G5 | LEDS_LINK, 0},
-		{0x000f017fUL, LEDS_10G | LEDS_LINK, LEDS_1G | LEDS_LINK, 0},
+		{
+			// RJ45 LED0 green, LED2 yellow, inferred from the FP board family.
+			LEDS_2G5 | LEDS_TWO_PAIR_2G5 | LEDS_LINK | LEDS_ACT,
+			0,
+			LEDS_1G | LEDS_TWO_PAIR_1G | LEDS_500M | LEDS_100M | LEDS_10M |
+				LEDS_LINK | LEDS_ACT,
+			0,
+		}, {
+			// SFP+ LED0 retains the factory all-rate link/activity mask.
+			LEDS_10G | LEDS_5G | LEDS_TWO_PAIR_5G | LEDS_2G5 | LEDS_TWO_PAIR_2G5 |
+				LEDS_1G | LEDS_TWO_PAIR_1G | LEDS_500M | LEDS_100M | LEDS_10M |
+				LEDS_LINK | LEDS_ACT,
+			0, 0, 0,
+		},
 	},
 };
 
