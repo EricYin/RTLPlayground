@@ -1033,7 +1033,7 @@ export function setupAcl() {
                     t(specs[e.key][0]) + (v !== "" && v != null ? " " + v : "")
                 );
             })
-            .join("\n");
+            .join(" · ");
     }
     function aclRenderRules() {
         var body = $("acl-rules").tBodies[0];
@@ -1063,7 +1063,7 @@ export function setupAcl() {
                 aclDescribe(m.actions, ACL_ACTIONS),
                 S.acl.rules[i].t,
             ].forEach(function (v) {
-                row.appendChild(h("td", { class: "acl-expression", text: v }));
+                row.appendChild(h("td", { text: v }));
             });
             var controls = h("span", { class: "actions" }, [
                     h("button", {

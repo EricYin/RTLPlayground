@@ -98,7 +98,6 @@ function renderModuleTable(ports, identity, label) {
             h("th", {scope: "row", text: name}),
             ...ports.map(() => h("td"))
         ]));
-        table.style.setProperty("--sfp-slots", ports.length);
         table.replaceChildren(h("thead", null, [heading]), h("tbody", null, body));
     }
     Array.from(rows).forEach((name, i) => {

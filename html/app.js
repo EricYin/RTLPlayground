@@ -1157,7 +1157,7 @@ function esc(s) {
 }
 
 function badge(txt, cls, tip) {
-    var label = esc(txt).replaceAll("/", "/<wbr>");
+    var label = esc(txt);
     return '<span class="badge' + (cls ? " " + cls : "") + '"' + (tip ? ' title="' + esc(tip) + '"' : "") + ">" + label + (tip ? " 🛈" : "") + "</span>"
 }
 
@@ -1213,10 +1213,10 @@ function inputLength(input) {
     return Number(input.getAttribute("size")) || (input.maxLength > 0 ? input.maxLength : input.size);
 }
 
-function fitCardControls(card, selector) {
+function fitCardControls(card) {
     if (!card.clientWidth) return;
     var inputWidth = 0, selectWidth = 0;
-    var fields = card.querySelectorAll(selector);
+    var fields = card.querySelectorAll(cardFields);
     var labels = card.querySelectorAll(".row > .lb");
     if (!fields.length && !labels.length) return;
     fields.forEach(function(field) {
@@ -1243,13 +1243,12 @@ function fitCardControls(card, selector) {
 }
 
 function observeControlWidths(card) {
-    var selector = card.hasAttribute("data-fit-selects") ? "select.in" : cardFields;
-    var measured = selector + ", .row";
+    var measured = cardFields + ", .row";
     var frame;
     function resize() {
         if (!frame) frame = requestAnimationFrame(function() {
             frame = 0;
-            fitCardControls(card, selector);
+            fitCardControls(card);
         });
     }
     new ResizeObserver(resize).observe(card);
@@ -1266,7 +1265,7 @@ function observeControlWidths(card) {
         attributeFilter: ["hidden", "label", "min", "max", "maxlength", "size"]
     });
 }
-document.querySelectorAll(".match-control-width, [data-fit-selects]").forEach(observeControlWidths);
+document.querySelectorAll(".match-control-width").forEach(observeControlWidths);
 
 /* The firmware shares one output buffer across connections and delimits
  * responses by closing, so the next request must wait for the previous
@@ -1950,11 +1949,7 @@ function updateStrip() {
         lb.textContent = linkText(p, false);
     });
     if (S.tip != null) portTip(S.tip);
-    if (S.detail != null) {
-        var b = $("mbody");
-        b.innerHTML = "";
-        b.appendChild(detailTable(S.ports[S.detail]));
-    }
+    if (S.detail != null) $("port-details").replaceChildren(detailTable(S.ports[S.detail]));
 }
 
 function pU16(v) {
@@ -2065,7 +2060,9 @@ function detailTable(p) {
 
 function portDetail(i) {
     if (!S.ports[i]) return;
-    modal(t("c_port") + " " + (i + 1), detailTable(S.ports[i]));
+    modal(t("c_port") + " " + (i + 1), h("div", {class: "scrollx", id: "port-details"}, [
+        detailTable(S.ports[i])
+    ]));
     S.detail = i;
 }
 
@@ -2709,8 +2706,7 @@ var stpLoad = singleFlight(function() {
             var trip = (pt.f & STP_PF.TRIP) ? " " + badge(t("stp_trip"), "bad", t("stp_trip_t")) : "";
             $("stro" + p).textContent = s.on && pt.role ? t("stp_r" + pt.role) : "-";
             $("stst" + p).innerHTML = s.on ? (pt.lk ? badge(t("stp_s" + pt.st), pt.st === 3 ? "ok" : "") : badge(t("stp_nolink"))) + trip : "-";
-            // Let a long bridge MAC wrap between its two three-octet groups.
-            $("stdb" + p).innerHTML = s.on ? esc(fmtBridge(pt.db)).replace(/^(?:[^:]+:){3}/, "$&<wbr>") : "-";
+            $("stdb" + p).textContent = s.on ? fmtBridge(pt.db) : "-";
             $("stdp" + p).textContent = s.on ? parseInt(pt.dp.slice(0, 2), 16) + "." + parseInt(pt.dp.slice(2), 16) : "-";
             $("stdc" + p).textContent = s.on ? parseInt(pt.dc) : "-";
             $("stoe" + p).textContent = s.on ? t((pt.f & STP_PF.OPEREDGE) ? "c_yes" : "c_no") : "-";
@@ -3131,7 +3127,6 @@ function segVal(id) {
 function buildVlanEdit() {
     var table = $("vedit"), tb = table.tBodies[0];
     if (tb.rows.length || !S.n) return;
-    table.style.setProperty("--vlan-columns", S.n + 1);
     var hd = table.createTHead().insertRow();
     hd.appendChild(h("th", {scope: "col", text: t("c_field")}));
     var rN = tb.insertRow();

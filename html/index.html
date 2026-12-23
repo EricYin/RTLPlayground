@@ -167,24 +167,26 @@ section.tab.act.grid2{display:grid}
 @media (max-width:570px){
   .mirror-ports{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-table.t{width:100%;min-width:var(--table-min-width,0);table-layout:fixed;border-collapse:collapse;font-size:13px;text-align:left}
-table.t th{
-  text-align:left;font-weight:600;color:var(--fg2);font-size:12px;text-wrap:balance;
-  padding:6px 8px;
-}
+table.t{border-collapse:collapse;font-size:13px;text-align:left}
+/* Each row contributes N times its widest cell to the table's max-content width.
+   Stretch all rows to that width or the available space, whichever is larger. */
+.scrollx{min-width:0;max-width:100%;overflow-x:auto}
+.scrollx>table.t{display:block;width:max-content;min-width:100%;white-space:nowrap}
+.scrollx>table.t :is(thead,tbody){display:block}
+.scrollx>table.t tr{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center}
+table.t th{text-align:left;font-weight:600;color:var(--fg2);font-size:12px;padding:6px 8px}
 table.t th[data-sort]{cursor:pointer;user-select:none}
 table.t th[data-sort] button{
-  width:100%;padding:0;border:0;background:none;color:inherit;text-align:inherit;cursor:inherit;overflow-wrap:inherit;
+  width:100%;padding:0;border:0;background:none;color:inherit;text-align:inherit;cursor:inherit;
 }
 table.t td{padding:6px 8px;vertical-align:middle}
 table.t tr{border-bottom:1px solid var(--bd)}
-table.t :is(th,td){overflow-wrap:anywhere}
 table.t tr.sel{background:var(--panel2); font-weight: bold;}
 table.t tr:hover{background:var(--sel)}
 table.with-actions tr>:last-child,table.t .row-actions{text-align:right}
 table.with-actions:not(:has(tbody td:last-child>*)) tr>:last-child{display:none}
-table.t .actions{display:inline-flex;max-width:100%;justify-content:flex-end;gap:6px}
-.rate-field{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+table.t .actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end;gap:6px}
+.rate-field{display:flex;align-items:center;gap:4px}
 .row-info{display:inline-grid;place-items:center;width:var(--control-height);height:var(--control-height);color:var(--fg2)}
 button.ctl.icon{min-width:var(--control-height);padding-inline:5px}
 table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-nums;text-align:right}
@@ -197,65 +199,35 @@ table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-num
   }
   #igmp-router-fields{grid-row:span 2}
   #tab-multicast .picks{margin-top:auto}
-  #tab-multicast .scrollx{container-type:inline-size}
 }
 .scrollx:has(>#mc-groups){max-height:22rem}
 #mc-groups thead{position:sticky;top:0;background:var(--panel)}
-#mc-groups,#mc-activity{table-layout:auto}
-:is(#mc-groups,#mc-activity) :is(th,td){overflow-wrap:normal}
-#mc-activity th:first-child{white-space:nowrap}
-@container (max-width:24rem){
-  :is(#mc-groups,#mc-activity) :is(th,td){padding-inline:3px}
-}
-/* Keep equal columns wide enough for labels and values at the table's font size. */
-#traffic,#vtable{--table-min-width:104ch}
-#etable,#stpcnt{--table-min-width:76ch}
-#stpstat{--table-min-width:132ch}
-#sctable{--table-min-width:42rem}
-#l2table{--table-min-width:128ch}
 #l2-controls,#l2-learning-controls{column-gap:24px}
 #l2-learning-controls{margin-inline-start:auto;justify-content:flex-end}
 #l2aging{width:5.25rem}
 #l2aging::-webkit-inner-spin-button{opacity:1}
 #l2filter{width:11rem}
-#l2-static-table,#wol-hosts{--table-min-width:62.5rem}
-#lacptbl{--table-min-width:98ch}
-#acl-counters{--table-min-width:42ch}
 #lacptbl td:last-child,#stpstat td:nth-child(4){font-family:ui-monospace,Consolas,monospace}
 #lacptbl tr>:last-child{text-align:right}
-#vedit{--table-min-width:calc(var(--vlan-columns,1) * 6.25rem)}
-#vedit :is(th,td){text-align:center}
-#isotbl{
-  --ingress-width:6.5rem;
-  --table-min-width:calc(var(--ingress-width) + var(--isolation-destinations,1) * 5.5ch);
-}
-#iso-from{width:var(--ingress-width)}
-#isotbl :is(th,td){text-align:center;white-space:nowrap}
-#isotbl thead th{white-space:normal}
-.scrollx{max-width:100%;overflow-x:auto}
+#vedit :is(th,td),#isotbl :is(th,td){text-align:center}
+#isotbl thead{display:grid;grid-template-columns:repeat(calc(var(--isolation-destinations) + 1),1fr);align-items:center}
+#isotbl thead tr{display:contents}
+#iso-from{grid-row:span 2}
+#iso-to{grid-column:2/-1}
 :where(main,.scrollx,#strip,#navlist,#mbody,#sy-cout,textarea.cfg){scrollbar-width:thin;scrollbar-color:var(--fg2) transparent}
 :is(button.ctl,select.ctl,input.in,select.in){height:var(--control-height)}
-table.t button.ctl{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
 input.in,select.in,textarea.in{
   background:var(--bg);border:1px solid var(--ctl-bd);border-radius:7px;padding:5px 8px;
   min-height:var(--control-height);max-width:100%;
 }
 :is(input.in,select.in,textarea.in,textarea.cfg):focus{border-color:var(--ac);outline:none}
 input.in.sm{width:7em}
-#ptable{--table-columns:8;--field-width:7.5rem}
-#x_table{--table-columns:7;--field-width:7rem}
-#stpcfg{--table-columns:9;--field-width:7rem}
-#btable{--table-columns:7;--field-width:7.5rem}
-#l2-static-table,#wol-hosts{--field-width:11.5rem}
-#sctable{--field-width:5.75rem}
-table.t .in{width:var(--field-width,7rem);min-width:min(100%,var(--field-width,7rem))}
-table.t select.in{width:max-content}
-table[data-fit-selects]{
-  --fitted-width:var(--select-width,var(--field-width));
-  --table-min-width:calc(var(--table-columns) * (var(--fitted-width) + 16px));
-}
-table[data-fit-selects] select.in{width:var(--fitted-width);min-width:min(100%,var(--fitted-width))}
-table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min-width:var(--field-width);max-width:none}
+table.t .in{max-width:none}
+table.t input.in:not([type]){field-sizing:content;width:100%;min-width:7em}
+table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px)}
+#stpcfg{--digits:9ch}
+#btable,#sctable{--digits:8ch}
+table.t :is(select.in,input[type=time]){width:max-content}
 .row{
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
   gap:4px var(--card-gap);align-items:center;justify-items:start;min-width:0;
@@ -277,13 +249,11 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
 }
 .match-control-width input.in{width:var(--input-width,auto)}
 .match-control-width select.in{width:var(--select-width,auto)}
-.match-control-width table.t select.in{width:var(--select-width,max-content);min-width:min(100%,var(--select-width,7rem))}
 .match-control-width[data-measuring-controls] .row>.lb{width:max-content}
 .match-control-width[data-measuring-controls] :is(input.in,select.in){max-width:none;min-width:0}
 .match-control-width[data-measuring-controls] input.in{width:max(7em, calc(var(--input-content) + 18px))}
 .match-control-width[data-measuring-controls] input.in[type=number]{width:max(7em, calc(var(--input-content) + 34px))}
-.match-control-width[data-measuring-controls] select.in,
-.match-control-width[data-measuring-controls] table.t select.in{width:max-content;min-width:0}
+.match-control-width[data-measuring-controls] select.in{width:max-content;min-width:0}
 .switch{position:relative;display:inline-block;width:34px;height:19px;flex:none}
 .switch input{opacity:0;width:0;height:0}
 .switch i{
@@ -352,8 +322,6 @@ td[data-speed],td[data-speed] .badge{color:var(--pc)}
 }
 :root[data-theme="dark"] .port.dis{color:var(--fg2);border-color:var(--ctl-bd)}
 .badge{display:inline-block;white-space:nowrap;font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--panel2);color:var(--fg2)}
-table.t .badge{max-width:100%;text-align:center;white-space:normal;word-break:keep-all}
-:is(#ptip,#mbody,.sfp-table) td{text-wrap:balance;word-break:keep-all}
 .detail-part{display:inline-block;max-width:100%}
 .badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--ctl-bd);border-radius:7px;overflow:hidden}
@@ -390,6 +358,8 @@ table.t .badge{max-width:100%;text-align:center;white-space:normal;word-break:ke
 #ptip{position:fixed;display:none;z-index:35;pointer-events:none;width:min(24rem,calc(100vw - 16px));background:var(--panel);border:1px solid var(--bd);border-radius:6px;box-shadow:var(--shadow);padding:4px 8px}
 #ptip.show{display:block}
 #ptip::before{content:"";position:absolute;top:-6px;left:var(--ax,50%);width:9px;height:9px;background:var(--panel);border-top:1px solid var(--bd);border-left:1px solid var(--bd);transform:translateX(-50%) rotate(45deg)}
+#ptip table{width:100%;table-layout:fixed;overflow-wrap:anywhere}
+#ptip td{text-wrap:balance;word-break:keep-all}
 #ptip table tr{border:0}
 #ptip :is(th,td){padding:1px 0;font-size:11px}
 #ptip td.mut{padding-right:8px}
@@ -430,21 +400,13 @@ button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
   #ttitle{flex:1 0 max-content;min-width:0}
   #port-strip{order:3;flex-basis:100%}
 }
-.sfp-table{--table-min-width:calc(10rem * (1 + var(--sfp-slots,1)))}
-.scrollx:has(>.sfp-table){container-type:inline-size}
-@container (min-width:20rem){
-  .sfp-table tr>:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}
-}
-.sfp-table tr:hover>*{background:linear-gradient(var(--sel),var(--sel)),var(--panel)}
 #tab-acl.act{display:grid;gap:16px}
 .acl-settings{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
 .acl-settings>.card,#tab-acl>.card{margin-bottom:0}
-#acl-rules{--table-min-width:50rem}
 #acl-counter-reset{margin-inline-start:auto}
 .acl-expression{white-space:pre-wrap;overflow-wrap:anywhere}
 .acl-error{color:var(--bad);white-space:pre-wrap}
 #stpcntd[open]>summary{margin-bottom:var(--card-gap)}
-#cable-results thead th:first-child{width:20%}
 @media (max-width:360px){
   .card{padding-inline:10px}
   #mback{padding-inline:8px}
@@ -527,7 +489,7 @@ applyTheme();
 
     <section class="tab" id="tab-ports">
       <div class="card"><h2 data-i18n="pt_title">Port configuration</h2>
-        <div class="scrollx"><table class="t with-actions" id="ptable" data-fit-selects>
+        <div class="scrollx"><table class="t with-actions" id="ptable">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="c_name">Name</th><th data-i18n="c_link">Link</th><th data-i18n="pt_conn">Devices learned</th><th data-i18n="pt_speed">Speed</th><th data-i18n="pt_mtu">MTU</th><th id="pt-poe" hidden scope="col">PoE</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="pt_sfp_note">Use Save to flash to keep SFP speed after reboot.</p>
@@ -541,7 +503,7 @@ applyTheme();
       <div class="card" id="sfp-panel" hidden>
         <h2 id="sfp-title" data-i18n="nav_sfp">SFP modules</h2>
         <p class="small mut" id="sfp-status" role="status"></p>
-        <div class="scrollx"><table class="t sfp-table" id="sfp-table" aria-labelledby="sfp-title"></table></div>
+        <div class="scrollx"><table class="t" id="sfp-table" aria-labelledby="sfp-title"></table></div>
       </div>
     </section>
 
@@ -564,7 +526,7 @@ applyTheme();
         <p class="small mut" data-i18n="stp_prio_note">Lower priority wins the root election (default 8 = 32768). Settings apply immediately; use Save to flash to keep them.</p>
       </div>
       <div class="card"><h2 data-i18n="stp_portcfg">Port configuration</h2>
-        <div class="scrollx"><table class="t with-actions" id="stpcfg" data-fit-selects>
+        <div class="scrollx"><table class="t with-actions" id="stpcfg">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="stp_edge">Edge</th><th data-i18n="stp_pcost">Path cost</th><th data-i18n="stp_pprio">Priority</th><th data-i18n="stp_guard">Guard</th><th data-i18n="stp_filter">BPDU filter</th><th data-i18n="stp_p2p">Point-to-point</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="stp_port_note">Edge ports forward immediately and cause no topology change; Auto treats a port as edge after 3 s without BPDUs, and any received BPDU revokes it. Path cost 0 = automatic.</p>
@@ -762,7 +724,7 @@ applyTheme();
         </form>
       </div>
       <div class="card"><h2 data-i18n="stp_portcfg">Port configuration</h2>
-        <div class="scrollx"><table class="t" id="x_table" data-fit-selects>
+        <div class="scrollx"><table class="t" id="x_table">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="x_mode">Mode</th><th data-i18n="x_action">Unauthorized traffic</th><th data-i18n="x_mab">MAC bypass</th><th data-i18n="x_status">Status</th><th data-i18n="x_supplicant">Supplicant</th><th data-i18n="x_counts">OK / fail</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="x_note">auto waits for a supplicant on the port, force-auth and force-unauth set the state by hand. Unauthorized traffic is dropped or moved to the guest VLAN (0 = none).</p>
@@ -771,7 +733,7 @@ applyTheme();
 
     <section class="tab" id="tab-bw">
       <div class="card"><h2><span data-i18n="bw_title">Bandwidth limits</span> <span class="hint nowrap" data-i18n="bw_h">Mbit/s, 0.016-10000</span></h2>
-        <div class="scrollx"><table class="t with-actions" id="btable" data-fit-selects>
+        <div class="scrollx"><table class="t with-actions" id="btable">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="bw_in">Ingress limit</th><th data-unit>Mbit/s</th><th data-i18n="bw_exceed">When exceeded</th><th data-i18n="bw_out">Egress limit</th><th data-unit>Mbit/s</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
       </div>
@@ -1066,7 +1028,7 @@ applyTheme();
         </form>
       </div>
       <div class="card"><h2 data-i18n="ping_results">Ping results</h2>
-        <table class="t">
+        <div class="scrollx"><table class="t">
           <thead><tr><th scope="col" data-i18n="c_field">Field</th><th scope="col" data-i18n="st_value">Value</th></tr></thead><tbody>
           <tr><th scope="row" data-i18n="ping_status">Status</th><td id="ping-status" role="status">-</td></tr>
           <tr><th scope="row" data-i18n="ping_sent">Packets sent</th><td id="ping-sent">0</td></tr>
@@ -1075,7 +1037,7 @@ applyTheme();
           <tr><th scope="row" data-i18n="ping_min">Minimum RTT</th><td id="ping-min">-</td></tr>
           <tr><th scope="row" data-i18n="ping_max">Maximum RTT</th><td id="ping-max">-</td></tr>
           <tr><th scope="row" data-i18n="ping_avg">Average RTT</th><td id="ping-avg">-</td></tr>
-        </tbody></table>
+        </tbody></table></div>
       </div>
       </div>
       <div class="card">
