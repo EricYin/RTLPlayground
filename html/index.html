@@ -149,7 +149,7 @@ fieldset.stack>legend.lb{margin-bottom:var(--field-gap)}
 .picks label,.acl-picks label{display:inline-flex;align-items:center;gap:var(--field-gap)}
 .options{align-items:end}
 .options>label{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--field-gap);min-width:0;max-width:100%}
-#stpbridge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;min-width:0}
+#stpbridge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;min-width:0;--input-width:var(--select-width)}
 @container (min-width:45rem){
   #stpbridge{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -516,7 +516,7 @@ applyTheme();
           <label><span class="lb" data-i18n="stp_hello">Hello [s]</span><input class="in" id="stphello" type="number" min="1" max="10" required></label>
           <label><span class="lb" data-i18n="stp_maxage">Max age [s]</span><input class="in" id="stpmaxage" type="number" min="6" max="40" required></label>
           <label><span class="lb" data-i18n="stp_fwd">Forward delay [s]</span><input class="in" id="stpfwd" type="number" min="4" max="30" required></label>
-          <label><span class="lb" data-i18n="stp_txhold">TX hold</span><input class="in" id="stptxhold" type="number" min="1" max="10" required></label>
+          <label><span class="lb" data-i18n="stp_txhold">BPDU transmit limit (pps)</span><input class="in" id="stptxhold" type="number" min="1" max="10" required></label>
         </fieldset>
         <button class="ctl pri" id="stpbapply" data-i18n="stp_bridge_apply" disabled>Apply bridge settings</button>
         <p class="small mut" data-i18n="stp_prio_note">Lower priority wins the root election (default 8 = 32768). Settings apply immediately; use Save to flash to keep them.</p>

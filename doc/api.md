@@ -375,7 +375,7 @@ for ports 1–8. Each entry includes `port`. A successful controller read adds
 | `hello` | Hello time (s)
 | `maxage` | Max Age (s)
 | `fwd` | This device's configured foward delay (s)
-| `txhold` | Transmit Hold
+| `txhold` | Maximum BPDUs sent per port per second
 | `pcs` | Path cost ("short" or "long")
 | `bh` | BPDU behaviour while disabled, "flood" or "filter"
 | `tcs` | Seconds since last topology change

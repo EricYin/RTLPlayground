@@ -76,7 +76,8 @@ loop detection go on working on a port it has already blocked.
 
 `stp_timers()` runs at 50 Hz (the main loop idles on the 200 Hz system tick and
 STP is called every fourth pass), which is what `STP_HZ` in `rtl837x_stp.h`
-encodes. All configured values are in seconds:
+encodes. The timers use seconds. Each port gets a fresh allowance of
+`txhold` BPDUs every second.
 
 | setting | default | range |
 |---|---|---|
@@ -168,7 +169,8 @@ without raising a topology change, and an edge port never raises one.
 ```
 stp prio <0-15>         # bridge priority = n * 4096, default 8 (32768)
 stp version rstp|stp    # RST BPDUs (default) or legacy Config BPDUs
-stp hello|maxage|fwd|txhold <seconds>
+stp hello|maxage|fwd <seconds>
+stp txhold <count>      # BPDUs per port per second
 stp pathcost long|short # automatic port costs, 802.1D-2004 (default) or 802.1D-1998
 stp bpdu flood|filter   # BPDUs while STP is off: pass them on (default) or drop them
 ```
