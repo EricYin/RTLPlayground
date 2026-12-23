@@ -164,8 +164,10 @@ void counter_to_html(void)
 }
 
 
-void send_sfp_info(uint8_t sfp)
+static void send_sfp_info(uint8_t sfp)
 {
+	if (sfp_pins_last & (1 << (sfp << 2)))
+		return;
 	// This loops over the Vendor-name, Vendor OUI, Vendor PN and Vendor rev ASCII fields
 	for (uint8_t i = 16; i < 64; i++) {
 		if (!(i & 0xf) && !sfp_read_block(sfp, i, 16))
@@ -179,18 +181,59 @@ void send_sfp_info(uint8_t sfp)
 }
 
 
-static void sfp_send_data(uint8_t slot, __xdata uint8_t reg, __xdata uint8_t len)
+static void sfp_bytes(uint8_t offset, __xdata uint8_t length)
 {
-	// maximum supported transfer size is 16 bytes
-	if (len > 16)
-		return;
-
-	if (!sfp_read_block(slot, reg, len))
-		return;
-
-	for (uint8_t i = 0; i < len; i++)
-		byte_to_html(sfp_buf[i]);
+	while (length--)
+		byte_to_html(sfp_buf[offset++]);
 }
+
+/* A2h bytes 96..110 contain all five measurements and the status byte.
+ * Discard the sample if any required calibration block is unavailable. */
+static void sfp_diagnostics(uint8_t slot)
+{
+	__xdata uint16_t start = slen;
+
+	if (!sfp_read_block(slot, 224, 15))
+		return;
+	str_code_to_html("\"," JSONQUOTE("sfp_temp") ":\"0x");
+	sfp_bytes(0, 2);
+	str_code_to_html("\"," JSONQUOTE("sfp_vcc") ":\"0x");
+	sfp_bytes(2, 2);
+	str_code_to_html("\"," JSONQUOTE("sfp_txbias") ":\"0x");
+	sfp_bytes(4, 2);
+	str_code_to_html("\"," JSONQUOTE("sfp_txpower") ":\"0x");
+	sfp_bytes(6, 2);
+	str_code_to_html("\"," JSONQUOTE("sfp_rxpower") ":\"0x");
+	sfp_bytes(8, 2);
+	str_code_to_html("\"," JSONQUOTE("sfp_state") ":\"0x");
+	byte_to_html(sfp_buf[14]);
+
+	if (!(sfp_options[slot] & SFP_DDM_EXTERNAL_CAL))
+		return;
+	/* A2h bytes 76..91 hold four slope/offset pairs. */
+	if (!sfp_read_block(slot, 204, 16))
+		goto incomplete;
+	str_code_to_html("\"," JSONQUOTE("sfp_temp_cal") ":\"0x");
+	sfp_bytes(8, 4);
+	str_code_to_html("\"," JSONQUOTE("sfp_vcc_cal") ":\"0x");
+	sfp_bytes(12, 4);
+	str_code_to_html("\"," JSONQUOTE("sfp_txbias_cal") ":\"0x");
+	sfp_bytes(0, 4);
+	str_code_to_html("\"," JSONQUOTE("sfp_txpower_cal") ":\"0x");
+	sfp_bytes(4, 4);
+	/* The RX polynomial spans 20 bytes, larger than the I2C buffer. */
+	if (!sfp_read_block(slot, 184, 16))
+		goto incomplete;
+	str_code_to_html("\"," JSONQUOTE("sfp_rxpower_cal") ":\"0x");
+	sfp_bytes(0, 16);
+	if (!sfp_read_block(slot, 200, 4))
+		goto incomplete;
+	sfp_bytes(0, 4);
+	return;
+incomplete:
+	slen = start;
+}
+
 
 void send_sfp_modules(void)
 {
@@ -213,8 +256,7 @@ void send_sfp_modules(void)
 		for (uint8_t offset = 0; offset < 96; offset += 16) {
 			if (!sfp_read_block(slot, offset, 16))
 				break;
-			for (uint8_t i = 0; i < 16; i++)
-				byte_to_html(sfp_buf[i]);
+			sfp_bytes(0, 16);
 		}
 		char_to_html('"');
 	}
@@ -1107,33 +1149,8 @@ static void port_settings(uint8_t i)
 				options |= SFP_DDM_SUPPORTED;
 			str_code_to_html("," JSONQUOTE("sfp_options") ":\"0x");
 			byte_to_html(options);
-			if (options & SFP_DDM_SUPPORTED) {
-				str_code_to_html("\"," JSONQUOTE("sfp_temp") ":\"0x");
-				sfp_send_data(sfp, 224, 2);
-				str_code_to_html("\"," JSONQUOTE("sfp_vcc") ":\"0x");
-				sfp_send_data(sfp, 226, 2);
-				str_code_to_html("\"," JSONQUOTE("sfp_txbias") ":\"0x");
-				sfp_send_data(sfp, 228, 2);
-				str_code_to_html("\"," JSONQUOTE("sfp_txpower") ":\"0x");
-				sfp_send_data(sfp, 230, 2);
-				str_code_to_html("\"," JSONQUOTE("sfp_rxpower") ":\"0x");
-				sfp_send_data(sfp, 232, 2);
-				if (options & SFP_DDM_EXTERNAL_CAL) {
-					str_code_to_html("\"," JSONQUOTE("sfp_temp_cal") ":\"0x");
-					sfp_send_data(sfp, 212, 4);
-					str_code_to_html("\"," JSONQUOTE("sfp_vcc_cal") ":\"0x");
-					sfp_send_data(sfp, 216, 4);
-					str_code_to_html("\"," JSONQUOTE("sfp_txbias_cal") ":\"0x");
-					sfp_send_data(sfp, 204, 4);
-					str_code_to_html("\"," JSONQUOTE("sfp_txpower_cal") ":\"0x");
-					sfp_send_data(sfp, 208, 4);
-					str_code_to_html("\"," JSONQUOTE("sfp_rxpower_cal") ":\"0x");
-					sfp_send_data(sfp, 184, 16);
-					sfp_send_data(sfp, 200, 4);
-				}
-				str_code_to_html("\"," JSONQUOTE("sfp_state") ":\"0x");
-				sfp_send_data(sfp, 238, 1);
-			}
+			if (options & SFP_DDM_SUPPORTED)
+				sfp_diagnostics(sfp);
 			str_code_to_html("\"," JSONQUOTE("sfp_vendor") ":\"");
 			str_x_to_html(sfp_module_vendor[sfp]);
 			str_code_to_html("\"," JSONQUOTE("sfp_model") ":\"");
