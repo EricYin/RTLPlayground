@@ -225,7 +225,8 @@ table.t input.in:not([type]){field-sizing:content;width:100%;min-width:7em}
 table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px)}
 #stpcfg{--digits:9ch}
 #btable,#sctable{--digits:8ch}
-table.t :is(select.in,input[type=time]){width:max-content}
+table.t td>select.in{width:100%;min-width:max-content}
+table.t :is(.rate-field select.in,input[type=time]){width:max-content}
 .row{
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
   gap:var(--field-gap) var(--card-gap);align-items:center;justify-items:start;min-width:0;
