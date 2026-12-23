@@ -1,22 +1,24 @@
 #define MACHINE_CHIPSET RTL8372
 #include "machine_defs.h"
+#include "rtl837x_phy.h"
 #include "phy.h"
 
 __code const struct machine machine = {
 	MACHINE_COMMON_SETTING,
 	.flash_sio = 1,
-	// SDS0 serves the fifth copper port and SDS1 serves the SFP+ cage.
-	.log_to_phys_port = {NOP, NOP, NOP, 5, 1, 2, 3, 4, 6},
-	.sds_settings[0] = EPHY_RTL8221B(PHY_ADDR_RTL8221B_DEFAULT, GPIO_NA),
-	.sds_flags[0] = SDS_SKIP_SGMII_REG04,
-	.sds_settings[1].usage = SDS_SFP,
-	.sds_settings[1].sds_settings_t.sfp.pin_detect = GPIO50_I2C_SCL2_UART1_TX,
-	.sds_settings[1].sds_settings_t.sfp.pin_los = GPIO51_I2C_SDA2_UART1_RX,
-	.sds_settings[1].sds_settings_t.sfp.pin_tx_disable = GPIO_NA,
-	.sds_settings[1].sds_settings_t.sfp.i2c = I2CBUS(GPIO47_I2C_SDA0, GPIO46_I2C_SCL0),
-	.reset_pin = GPIO_NA,
+	// V3.0.2 at 0xafcd3 selects 10GBASE-R on SDS0 and the RTL8221B on SDS1.
+	.log_to_phys_port = {NOP, NOP, NOP, 6, 1, 2, 3, 4, 5},
+	.sds_settings[0].usage = SDS_SFP,
+	.sds_settings[0].sds_settings_t.sfp.pin_detect = GPIO50_I2C_SCL2_UART1_TX,
+	.sds_settings[0].sds_settings_t.sfp.pin_los = GPIO51_I2C_SDA2_UART1_RX,
+	.sds_settings[0].sds_settings_t.sfp.pin_tx_disable = GPIO_NA,
+	.sds_settings[0].sds_settings_t.sfp.i2c = I2CBUS(GPIO47_I2C_SDA0, GPIO46_I2C_SCL0),
+	.sds_settings[1] = EPHY_RTL8221B(PHY_ADDR_RTL8221B_DEFAULT, GPIO_NA),
+	.sds_flags = {SDS_USE_AN_PATCH_B | SDS_RECOVER_LINK, SDS_USE_AN_PATCH_B | SDS_RECOVER_LINK},
+	// The factory button handler at 0x47612 samples GPIO36 low.
+	.reset_pin = GPIO36_PWM_OUT,
 	.high_leds = { .mux = LED_27 | LED_29, .enable = LED_29 },
-	.port_led_set = {0, 0, 0, 0, 0, 0, 0, 0, 1},
+	.port_led_set = {0, 0, 0, 1, 0, 0, 0, 0, 0},
 	.led_sets = {
 		// Factory LED registers 0x6548/0x6540, 0x6544/0x653c and 0x6528.
 		{0x000f017fUL, LEDS_1G | LEDS_LINK, LEDS_2G5 | LEDS_LINK, 0},
@@ -25,6 +27,8 @@ __code const struct machine machine = {
 };
 
 MACHINE_CUSTOM_INIT(
+	// The SFP+ RX pair needs the 8b/10b swap even on non-N silicon.
+	sds_modify(0, 0, 0, BITU16(9), BITU16(9));
 	reg_bit_set(RTL837X_REG_LED_GLB_ACTIVE, 29);
 
 	// The factory init selects the alternate function for pads 0 through 8.
@@ -39,9 +43,70 @@ MACHINE_CUSTOM_INIT(
 	reg_write_m(RTL837X_PIN_MUX_0);
 )
 
+// V3.0.2 appends these four PHY writes to the MAC table at 0xaff3c.
+#pragma codeseg BANK5
+
+void machine_serdes_config(uint8_t sds, enum sds_modes mode) __banked
+{
+	(void)mode;
+	sds_write_v(sds, 0x06, 0x12, 0x5078);
+	sds_write_v(sds, 0x06, 0x03, 0xc45c);
+	sds_write_v(sds, 0x06, 0x1e, 0x000c);
+	sds_write_v(sds, 0x06, 0x1f, 0x2100);
+}
+
+// SMI2 exposes the external PHY link status through MMD30.7582.
+// Return the same speed and duplex layout as MMD31.PHYSR on ports 1-4.
+uint16_t machine_phy_status(uint8_t port) __banked
+{
+	if (port != MAC_SDS1) {
+		phy_read(port, PHY_MMD31, PHY_MMD31_PHYSR);
+		return SFR_DATA_U16;
+	}
+	phy_read(port, PHY_MMD30, 0x7582);
+	uint16_t status = SFR_DATA_U16;
+	if (status == 0xffff || !(status & BITU16(4)))
+		return 0xffff;
+	return ((status & 0x3000) >> 3) | ((status & 3) << 4) |
+		((status & BITU16(2)) ? PHYSR_FULL_DUPLEX : 0);
+}
+
+// V3.0.2 10GBASE-R power sequence and settling times, also reported in
+// coolsnowwolf/RTLPlayground#32. Each pair controls a two-bit FRC field.
+static void force_step(uint8_t sds, uint8_t shift, uint8_t value, uint8_t ticks)
+{
+	sds_modify(sds, SDS_PAGE_FRC, SDS_REG_FRC, 3u << shift, (uint16_t)value << shift);
+	delay(ticks);
+}
+
+void machine_serdes_10g_start(uint8_t sds) __banked
+{
+	// Leave 1f.0b at the MAC table's 0x0003 during power-up.
+	delay(5 * SYS_TICK_HZ);
+	force_step(sds, 4, 3, 10);
+	force_step(sds, 4, 1, 100);
+	force_step(sds, 6, 1, 10);
+	force_step(sds, 6, 3, 100);
+	force_step(sds, 10, 3, 10);
+	force_step(sds, 10, 1, 10);
+	force_step(sds, 10, 1, 10);
+	force_step(sds, 10, 3, 100);
+	force_step(sds, 10, 0, 10);
+	force_step(sds, 6, 3, 10);
+	force_step(sds, 6, 1, 100);
+	force_step(sds, 6, 0, 10);
+	force_step(sds, 4, 1, 10);
+	force_step(sds, 4, 3, 100);
+	force_step(sds, 4, 0, 100);
+	sds_write_v(sds, 0x1f, 0, 0x000b);
+	delay(10);
+	sds_write_v(sds, 0x1f, 0, 0);
+	delay(10);
+	sds_modify(sds, 0, 0, BITU16(8), BITU16(8));
+}
+
 // Adapted from coolsnowwolf/RTLPlayground 89d4e610.
-// Port 5 uses MAC3 for data and MAC8 for MDIO. The OEM V3.0.2
-// revision-9 branch at 0xd944d calls 0xd7b1a (issue #32).
+// The OEM V3.0.2 revision-9 branch at 0xd944d calls 0xd7b1a.
 static const __code uint16_t rtl8221b_sds_fw[] = {
 	0xe005, 0xe007, 0xe01b, 0xe072, 0xe080, 0xc602, 0xbe00, 0x5cfc,
 	0xc113, 0x6380, 0x1316, 0xf004, 0x1304, 0xf002, 0xe002, 0xc10b,
@@ -68,11 +133,9 @@ static const __code uint16_t rtl8221b_sds_cfg[] = {
 	0x8000, 0x5cca, 0x5e68, 0x5d66, 0x5d32, 0x5f9a
 };
 
-#pragma codeseg BANK5
-
 bool machine_phy_init(uint8_t mac) __banked
 {
-	if (mac != MAC_SDS0)
+	if (mac != MAC_SDS1)
 		return false;
 	phy_read(mac, PHY_MMD_PMAPMD, 2);
 	if (SFR_DATA_U16 != 0x001c)
@@ -84,17 +147,20 @@ bool machine_phy_init(uint8_t mac) __banked
 	if (SFR_DATA_U16 != 0xc849)
 		return false;
 
-	uint8_t retry;
-	for (retry = 0; retry < 100; retry++) {
+	// SMI2 can return a constant 0x1040 for MMD31 even with a live PHY.
+	// Bound the wait, then check the actual MMD30 activation register.
+	for (uint8_t retry = 0; retry < 100; retry++) {
 		phy_read(mac, PHY_MMD31, 0xa420);
 		if ((SFR_DATA_U16 & 3) == 3 && SFR_DATA_U16 != 0xffff)
 			break;
 		delay(1);
 	}
-	if (retry == 100) {
-		print_string("RTL8221B A420 timeout\n");
+	// A warm SoC reset can leave the PHY running. Never replay an active image.
+	phy_read(mac, PHY_MMD30, 0x7e24);
+	if (SFR_DATA_U16 == 0x001f)
+		return true;
+	if (SFR_DATA_U16 == 0xffff)
 		return false;
-	}
 	print_string("RTL8221B c849 SDS FW start\n");
 	phy_write(mac, PHY_MMD30, 0x7e24, 0);
 	for (uint8_t i = 0; i < sizeof(rtl8221b_sds_fw) / sizeof(rtl8221b_sds_fw[0]); i++)

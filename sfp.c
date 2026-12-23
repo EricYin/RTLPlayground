@@ -33,6 +33,9 @@ __xdata uint8_t sfp_buf[16];	/* scratch for one I2C transaction, the controller 
 __xdata uint8_t sfp_speed[2];
 __xdata struct timer sfp_wake[2];
 static __xdata uint8_t sfp_wake_state[2];
+#ifdef BOARD_SFP_RATE_POLL
+static __xdata uint8_t sfp_rate[2];
+#endif
 
 #define SFP_DDM_ADDRESS_CHANGE	0x04
 
@@ -200,6 +203,12 @@ static bool sfp_module_read(uint8_t sfp)
 		return false;
 
 	uint8_t mode = sfp_rate_to_sds_config(rate);
+#ifdef BOARD_SFP_RATE_POLL
+	// An unready module may return all ones instead of its bitrate.
+	if (rate == 0xff)
+		return false;
+	sfp_rate[sfp] = rate;
+#endif
 	if (mode == 0xff)
 		return false;
 	sds_pcs_config(sfp, mode, true);
@@ -252,6 +261,17 @@ void handle_sfp(void) __banked
 					print_string("SFP: module setup failed, retrying on the next poll\n");
 					sfp_pins_last |= 0x01 << (sds << 2);
 				}
+#ifdef BOARD_SFP_RATE_POLL
+				if (sfp_wake_state[sds] == SFP_WAKE_IDLE)
+					timer_set(&sfp_wake[sds], 5 * CLOCK_SECOND);
+			} else if (sfp_wake_state[sds] == SFP_WAKE_IDLE &&
+				   sfp_speed[sds] == SFP_SPEED_AUTO && timer_expired(&sfp_wake[sds])) {
+				// A fast swap may not produce a sampled module-absent edge.
+				timer_set(&sfp_wake[sds], 5 * CLOCK_SECOND);
+				if (sfp_read_block(sds, 12, 1) && sfp_buf[0] != 0xff &&
+				    sfp_rate_to_sds_config(sfp_buf[0]) != 0xff && sfp_buf[0] != sfp_rate[sds])
+					sfp_pins_last |= 0x01 << (sds << 2);
+#endif
 			}
 		} else {
 			if (!(sfp_pins_last & (0x1 << (sds << 2)))) {

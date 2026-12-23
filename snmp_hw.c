@@ -159,7 +159,7 @@ bool snmp_hw_admin(uint8_t port, __xdata uint8_t *__xdata state) __banked
 	if (!stat_ready())
 		return false;
 	SFR_SMI_REG_U16 = 0xa610;
-	SFR_SMI_PHY = SMI_PORT(port);
+	SFR_SMI_PHY = port;
 	SFR_SMI_DEV = (uint8_t)((31U << 3) | 2U);
 	if (!access(0xa610, SFR_EXEC_READ_SMI))
 		return false;

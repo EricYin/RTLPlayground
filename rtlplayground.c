@@ -1516,7 +1516,6 @@ void phy_write(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t v)
 	WAIT_SFR_EXEC();
 	if (sfr_exec_failed)
 		return;
-	phy_id = SMI_PORT(phy_id);
 	uint16_t phy_mask = bit_mask[phy_id];
 #ifdef REGDBG
 	print_string("P"); print_byte(phy_mask>>8); print_byte(phy_mask); print_byte(dev_id); write_char('.'); print_byte(reg>>8); print_byte(reg); write_char(':');
@@ -1547,7 +1546,6 @@ void phy_read(uint8_t phy_id, uint8_t dev_id, uint16_t reg)
 		SFR_DATA_U16 = 0xffff;
 		return;
 	}
-	phy_id = SMI_PORT(phy_id);
 #ifdef REGDBG
 	print_string("p"); print_byte(phy_id); print_byte(dev_id); write_char('.'); print_byte(reg>>8); print_byte(reg); write_char(':');
 #endif
@@ -1579,7 +1577,6 @@ void phy_modify(uint8_t phy_id, uint8_t dev_id, uint16_t reg, uint16_t mask, uin
 {
 	if (phy_id >= 16 || PHY_FAILED(phy_id))
 		return;
-	phy_id = SMI_PORT(phy_id);
 	uint8_t smi_phy = dev_id << 3 | 2;
 	WAIT_SFR_EXEC();
 	if (sfr_exec_failed)

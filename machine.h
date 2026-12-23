@@ -223,15 +223,11 @@ extern __xdata struct machine_runtime machine_detected;
 #ifdef BOARD_SERDES_CONFIG
 void machine_serdes_config(uint8_t sds, enum sds_modes mode) __banked;
 #endif
+#ifdef BOARD_SERDES_10G_START
+void machine_serdes_10g_start(uint8_t sds) __banked;
+#endif
 #ifdef BOARD_PHY_INIT
 bool machine_phy_init(uint8_t mac) __banked;
-#endif
-
-// Logical MACs can share a management interface with a different data lane.
-#ifdef BOARD_SMI_SOURCE
-#define SMI_PORT(mac) ((mac) == BOARD_SMI_SOURCE ? BOARD_SMI_TARGET : (mac))
-#else
-#define SMI_PORT(mac) (mac)
 #endif
 
 #define PHY_FAILED(mac) ((machine_detected.failed_phys & ((uint16_t)1 << (mac))) != 0)

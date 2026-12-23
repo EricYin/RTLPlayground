@@ -90,11 +90,11 @@ static void tm_init(void)
 
 static void set_phy_power(uint16_t ports, __xdata uint16_t value)
 {
-#ifdef BOARD_SMI_SOURCE
-	// A PHY routed to another bus needs a separate local write mask.
-	if (ports & PORT_BIT(BOARD_SMI_SOURCE)) {
-		phy_write(BOARD_SMI_SOURCE, PHY_MMD31, 0xa610, value);
-		ports &= ~PORT_BIT(BOARD_SMI_SOURCE);
+#ifdef BOARD_SMI_LOCAL_MASK
+	// Keep bus-local write masks separate from the internal PHY mask.
+	if (ports & PORT_BIT(BOARD_SMI_TARGET)) {
+		phy_write(BOARD_SMI_TARGET, PHY_MMD31, 0xa610, value);
+		ports &= ~PORT_BIT(BOARD_SMI_TARGET);
 	}
 #endif
 	if (ports)
