@@ -1099,7 +1099,7 @@ static void send_copper_port(uint8_t port)
 	str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("enabled") ":");
 	phy_read(port, PHY_MMD31, 0xa610);
 	uint16_t w = SFR_DATA_U16;
-	bool_to_json(SFR_DATA_8 == 0x20);
+	bool_to_json(PHY_POWERED(w));
 	str_code_to_html("," JSONQUOTE("adv") ":[");
 	if (w != 0xffff) {
 		phy_read(port, PHY_MMD_AN, PHY_ANEG_MGBASE_CTRL);
@@ -1227,8 +1227,7 @@ static void send_port_rows(bool with_settings, bool include_errors)
 			bool duplex_known = true;
 			bool full_duplex = true;
 			if (usage != SDS_SFP && usage != SDS_FIXED_LINK) {
-				phy_read(i, PHY_MMD31, PHY_MMD31_PHYSR);
-				uint16_t status = SFR_DATA_U16;
+				uint16_t status = phy_status(i);
 				duplex_known = PHYSR_SPEED(status) == speed;
 				full_duplex = (status & PHYSR_FULL_DUPLEX) != 0;
 			}

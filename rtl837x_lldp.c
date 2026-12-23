@@ -14,6 +14,7 @@
 #include "timer.h"
 #include "rtl837x_regs.h"
 #include "rtl837x_port.h"
+#include "rtl837x_phy.h"
 #include "phy.h"
 
 extern __xdata bool lldp_enabled;
@@ -315,8 +316,7 @@ static __xdata uint8_t *lldp_mac_phy(__xdata uint8_t *p, uint8_t port) __reentra
         phy_read(port, PHY_MMD31, PHY_MMD31_GBCR);
         if (SFR_DATA_U16 & PHY_GBCR_1000BASE_T_FD)
             cap |= LLDP_AUTONEG_CAP_1000BASE_T_FD;
-        phy_read(port, PHY_MMD31, PHY_MMD31_PHYSR);
-        v = SFR_DATA_U16;
+        v = phy_status(port);
         switch (PHYSR_SPEED(v)) {
         case PHYSR_SPEED_10M:
             mau = (v & PHYSR_FULL_DUPLEX) ? LLDP_MAU_10BASE_T_FD : LLDP_MAU_10BASE_T_HD;

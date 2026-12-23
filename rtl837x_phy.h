@@ -45,6 +45,16 @@ struct phy_settings_rtl8261be {
 
 extern __xdata struct phy_settings phy_settings;
 
+#ifdef BOARD_PHY_STATUS
+uint16_t machine_phy_status(uint8_t port) __banked;
+#define phy_status(port) machine_phy_status(port)
+#else
+#define phy_status(port) (phy_read(port, PHY_MMD31, PHY_MMD31_PHYSR), SFR_DATA_U16)
+#endif
+
+// MMD31.a610 bit 11 is power down. Other bits depend on the PHY.
+#define PHY_POWERED(value) (((value) & 0x0800) == 0)
+
 #define RTL8224_RELEASE_TICKS (SYS_TICK_HZ * 5 / 2)
 
 bool rtl8224_phy_enable(void) __banked;

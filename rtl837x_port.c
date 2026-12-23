@@ -719,7 +719,7 @@ void port_stats_print(void) __banked
 				print_string("NO SFP\t");
 		} else {
 			phy_read(i, PHY_MMD31, 0xa610);
-			if (SFR_DATA_8 == 0x20)
+			if (PHY_POWERED(SFR_DATA_U16))
 				print_string("On\t");
 			else
 				print_string("Off\t");
