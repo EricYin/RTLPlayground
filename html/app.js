@@ -3262,37 +3262,26 @@ var l2Rows = [],
     l2SortDir = -1,
     l2Gen = 0;
 
-function l2Load() {
-    var seen = {},
-        all = [],
-        idx = 0,
-        guard = 0,
-        gen = ++l2Gen;
-
-    function step() {
-        return getJSON("/l2.json?idx=" + idx).then(function(s) {
-            if (gen !== l2Gen) throw new Error("stale");
-            if (!s.length) return all;
-            var wrapped = false;
-            s.forEach(function(e) {
-                e.idx = parseInt(e.idx, 16);
-                if (seen[e.idx]) {
-                    wrapped = true;
-                    return;
-                }
-                seen[e.idx] = 1;
-                e.vlan = parseInt(e.vlan, 16);
-                e.stat = e.type === "s";
-                e.pport = e.port === 0 ? "CPU" : e.port;
-                e.where = e.lag ? t("lag_group", {n: e.lag}) : String(e.pport);
-                all.push(e);
-            });
-            if (wrapped || ++guard > 140) return all;
-            idx = s[s.length - 1].idx + 1;
-            return step();
-        });
+async function l2Load() {
+    var all = [], idx = 0, gen = ++l2Gen;
+    while (idx < 4096) {
+        var page = await getJSON("/l2.json?idx=" + idx);
+        if (gen !== l2Gen) throw new Error("stale");
+        if (!page.length) break;
+        for (var e of page) {
+            e.idx = parseInt(e.idx, 16);
+            // A lower index marks wrap even if the first MAC has aged out.
+            if (e.idx < idx) return all;
+            if (!Number.isInteger(e.idx) || e.idx >= 4096) throw new Error(t("l2_failed"));
+            idx = e.idx + 1;
+            e.vlan = parseInt(e.vlan, 16);
+            e.stat = e.type === "s";
+            e.pport = e.port === 0 ? "CPU" : e.port;
+            e.where = e.lag ? t("lag_group", {n: e.lag}) : String(e.pport);
+            all.push(e);
+        }
     }
-    return step();
+    return all;
 }
 
 function l2Key(e) {
@@ -3527,7 +3516,9 @@ function l2Render() {
             title: t("l2_del_t"),
             "aria-label": t("l2_del_t"),
             onclick: function() {
-                getJSON("/l2_del.json?idx=" + e.idx).then(function() {
+                getJSON("/l2_del.json?idx=" + e.idx).then(function(reply) {
+                    if (curTab !== "l2") return;
+                    if (!reply.result) return l2Fetch();
                     l2Rows = l2Rows.filter(function(x) {
                         return x !== e
                     });

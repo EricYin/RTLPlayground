@@ -530,61 +530,56 @@ void port_l2_learned(void) __banked
 		return;
 
 	print_string("\n\tMAC\t\tVLAN\ttype\tport\n");
-	__xdata uint16_t entry = 0x0000;
-	__xdata uint16_t first_entry = 0xffff; // Table does not have that many entries
+	__xdata uint16_t entry;
+	__xdata uint16_t start = 0;
 
-	while (1) {
-		uint8_t port = 0;
+	while (start < 0x1000) {
+		uint8_t port;
 		uint8_t lag;
-		port_l2_read_next(entry);
+		port_l2_read_next(start);
 
 		if (!port_table_ready())
 			return;
 
 		reg_read_m(RTL837x_TBL_DATA_0);
 		entry = (((uint16_t)sfr_data[2] & 0x0f) << 8) | sfr_data[3];
-		if (first_entry == 0xffff) {
-			first_entry = entry;
-		} else {
-			if (first_entry == entry)
-				break;
-		}
+		/* The first entry can age out while the console is printing. */
+		if (entry < start)
+			break;
+		start = entry + 1;
 
-		// MAC
 		reg_read_m(RTL837x_L2_DATA_OUT_B);
-		if ((sfr_data[0] & 0x20)) {	// Check entry is valid
-			print_byte(sfr_data[2]); write_char(':');
-			print_byte(sfr_data[3]); write_char(':');
-			port = (sfr_data[0] >> 6) & 0x3;
-			reg_read_m(RTL837x_L2_DATA_OUT_A);
-			print_byte(sfr_data[0]); write_char(':');
-			print_byte(sfr_data[1]); write_char(':');
-			print_byte(sfr_data[2]); write_char(':');
-			print_byte(sfr_data[3]); write_char('\t');
+		if (!(sfr_data[0] & 0x20))
+			break;
+		__xdata uint16_t vid = ((uint16_t)(sfr_data[0] & 0x0f) << 8) | sfr_data[1];
+		print_byte(sfr_data[2]); write_char(':');
+		print_byte(sfr_data[3]); write_char(':');
+		port = (sfr_data[0] >> 6) & 0x3;
+		reg_read_m(RTL837x_L2_DATA_OUT_A);
+		print_byte(sfr_data[0]); write_char(':');
+		print_byte(sfr_data[1]); write_char(':');
+		print_byte(sfr_data[2]); write_char(':');
+		print_byte(sfr_data[3]); write_char('\t');
 
-			// VLAN
-			reg_read_m(RTL837x_L2_DATA_OUT_B);
-			print_short( (((uint16_t) (sfr_data[0] & 0x0f)) << 8) | sfr_data[1]); // VLAN
+		// VLAN
+		print_short(vid);
 
-			// type
-			reg_read_m(RTL837x_L2_DATA_OUT_C);
-			if (sfr_data[1] & 0x1)
-				print_string("\tstatic\t");
-			else
-				print_string("\tlearned\t");
+		// type
+		reg_read_m(RTL837x_L2_DATA_OUT_C);
+		if (sfr_data[1] & 0x1)
+			print_string("\tstatic\t");
+		else
+			print_string("\tlearned\t");
 
-			port |= (sfr_data[3] & 0x3) << 2;
-			lag = port_lag_of(port);
-			if (lag == PORT_LAG_NONE) {
-				print_phys_port(port);
-			} else {
-				print_string("LAG");
-				itoa(lag + 1);
-			}
+		port |= (sfr_data[3] & 0x3) << 2;
+		lag = port_lag_of(port);
+		if (lag == PORT_LAG_NONE) {
+			print_phys_port(port);
+		} else {
+			print_string("LAG");
+			itoa(lag + 1);
 		}
-
-		entry++;
-		print_string("\n");
+		write_char('\n');
 	}
 }
 
