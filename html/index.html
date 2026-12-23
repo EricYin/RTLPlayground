@@ -141,14 +141,14 @@ fieldset.stack>legend.lb{margin-bottom:var(--field-gap)}
   }
 }
 #sy-cout{flex:1;height:70px;min-height:70px;overflow:auto}
-#sy-cmd{flex:1;min-width:0}
+#sy-cmd{field-sizing:content;min-width:min(100%,20ch)}
 .actions,.picks,.acl-picks,.options{display:flex;align-items:center;flex-wrap:wrap;gap:var(--card-gap)}
 .card.actions{flex-direction:row}
 .actions>:is(p,span):empty,.picks:empty{display:none}
 .actions>:is(span,label){min-width:0;max-width:100%}
 .picks label,.acl-picks label{display:inline-flex;align-items:center;gap:var(--field-gap)}
 .options{align-items:end}
-.options>label{display:grid;justify-items:start;gap:var(--field-gap);min-width:0;max-width:100%}
+.options>label{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--field-gap);min-width:0;max-width:100%}
 #stpbridge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;min-width:0}
 @container (min-width:45rem){
   #stpbridge{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -185,7 +185,8 @@ table.t tr:hover{background:var(--sel)}
 table.with-actions tr>:last-child,table.t .row-actions{text-align:right}
 table.with-actions:not(:has(tbody td:last-child>*)) tr>:last-child{display:none}
 table.t .actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end}
-.rate-field,.poe-field{display:flex;align-items:center;gap:var(--field-gap)}
+.poe-field{display:flex;align-items:center;gap:var(--field-gap)}
+.rate-field{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--field-gap)}
 .row-info{display:inline-grid;place-items:center;width:var(--control-height);height:var(--control-height);color:var(--fg2)}
 button.ctl.icon{min-width:var(--control-height);padding-inline:5px}
 table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-nums;text-align:right}
@@ -202,9 +203,7 @@ table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-num
 .scrollx:has(>#mc-groups){max-height:22rem}
 #mc-groups thead{position:sticky;top:0;background:var(--panel)}
 #l2-learning-controls{margin-inline-start:auto;justify-content:flex-end}
-#l2aging{width:5.25rem}
 #l2aging::-webkit-inner-spin-button{opacity:1}
-#l2filter{width:11rem}
 #lacptbl td:last-child,#stpstat td:nth-child(4){font-family:ui-monospace,Consolas,monospace}
 #lacptbl tr>:last-child{text-align:right}
 #vedit :is(th,td),#isotbl :is(th,td){text-align:center}
@@ -220,13 +219,23 @@ input.in,select.in,textarea.in{
 }
 :is(input.in,select.in,textarea.in,textarea.cfg):focus{border-color:var(--ac);outline:none}
 input.in.sm{width:7em}
-table.t .in{max-width:none}
-table.t input.in:not([type]){field-sizing:content;width:100%;min-width:7em}
-table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px)}
+.match-control-width input.in{width:var(--input-width,auto)}
+.match-control-width select.in{width:var(--select-width,auto)}
+.match-control-width[data-measuring-controls] .row>.lb{width:max-content}
+.match-control-width[data-measuring-controls] :is(input.in,select.in):not(table *){
+  flex:none;width:max-content;max-width:none;min-width:0;
+}
+.match-control-width[data-measuring-controls] input.in:not([type=password],table *){
+  field-sizing:content;min-width:calc(var(--input-content) + 18px);
+}
+.match-control-width[data-measuring-controls] input.in[type=number]:not(table *){min-width:calc(var(--input-content) + 36px)}
+table.t .in{width:100%;max-width:none}
+table.t input.in:not([type]){field-sizing:content;min-width:7em}
+/* Size the intrinsic track by digit count, then fill its share of the row. */
+table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px);min-width:100%}
 #stpcfg{--digits:9ch}
 #btable,#sctable{--digits:8ch}
-table.t td>select.in{width:100%;min-width:max-content}
-table.t :is(.rate-field select.in,input[type=time]){width:max-content}
+table.t :is(select.in,input[type=time]){min-width:max-content}
 .row{
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
   gap:var(--field-gap) var(--card-gap);align-items:center;justify-items:start;min-width:0;
@@ -234,9 +243,6 @@ table.t :is(.rate-field select.in,input[type=time]){width:max-content}
 .lb{color:var(--fg2);font-size:13px;overflow-wrap:anywhere}
 .row>:not(.lb){min-width:0;max-width:100%}
 .toggle{display:flex;align-items:center;gap:var(--card-gap)}
-@container (max-width:42ch){
-  #sy-network-card .row{--row-columns:minmax(0,1fr)}
-}
 @container (max-width:32ch){
   .row{--row-columns:minmax(0,1fr)}
 }
@@ -246,13 +252,6 @@ table.t :is(.rate-field select.in,input[type=time]){width:max-content}
   .actions>.row,.options>label{flex-basis:100%}
   #l2-learning-controls{flex-basis:100%;margin-inline-start:0;justify-content:flex-start}
 }
-.match-control-width input.in{width:var(--input-width,auto)}
-.match-control-width select.in{width:var(--select-width,auto)}
-.match-control-width[data-measuring-controls] .row>.lb{width:max-content}
-.match-control-width[data-measuring-controls] :is(input.in,select.in){max-width:none;min-width:0}
-.match-control-width[data-measuring-controls] input.in{width:max(7em, calc(var(--input-content) + 18px))}
-.match-control-width[data-measuring-controls] input.in[type=number]{width:max(7em, calc(var(--input-content) + 34px))}
-.match-control-width[data-measuring-controls] select.in{width:max-content;min-width:0}
 .switch{position:relative;display:inline-block;width:34px;height:19px;flex:none}
 .switch input{opacity:0;width:0;height:0}
 .switch i{
@@ -505,7 +504,7 @@ applyTheme();
     </section>
 
     <section class="tab" id="tab-stp">
-      <div class="card match-control-width" data-align-controls><h2><span data-i18n="stp_title">Spanning tree</span> <span class="hint" data-i18n="stp_h">RSTP, 802.1w</span></h2>
+      <div class="card match-control-width"><h2><span data-i18n="stp_title">Spanning tree</span> <span class="hint" data-i18n="stp_h">RSTP, 802.1w</span></h2>
         <label class="row"><span class="lb" data-i18n="c_enabled">Enabled</span>
           <span class="switch"><input type="checkbox" id="stpen" disabled><i></i></span></label>
         <p class="small mono" id="stpids">-</p>
@@ -572,7 +571,7 @@ applyTheme();
         </div>
         <p class="small mut" id="l2-static-status" role="status" hidden></p>
       </div>
-      <div class="card">
+      <div class="card match-control-width">
         <h2 id="l2-dynamic-title" data-i18n="l2_dynamic_title">Dynamic IP/MAC table</h2>
         <div class="actions" id="l2-controls">
           <label class="row"><span class="lb" data-i18n="l2_filter">Filter</span>
