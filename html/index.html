@@ -12,7 +12,8 @@
   --ac:#0969da;--acfg:#ffffff;--ok:#158744;--bad:#cf222e;--badfg:#ffffff;--warn:#9a6700;--cy:#1b7c83;
   --sel:rgba(9,105,218,.10);--shadow:0 2px 10px rgba(20,30,40,.07);
   --speed-yellow:#c79800;--speed-green:#009b32;--speed-blue:#0066f5;
-  --control-height:32px;--card-gap:10px;
+  --control-height:32px;--field-gap:4px;--card-gap:10px;--section-gap:16px;
+  --panel-padding:18px;
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
@@ -40,12 +41,12 @@ a{color:var(--ac);text-decoration:none}
 #nav-overlay {
     display: none;
 }
-#brand{display:flex;align-items:center;gap:9px;padding:16px 16px 12px;font-weight:650;font-size:15px}
+#brand{display:flex;align-items:center;gap:var(--card-gap);padding:16px 16px 12px;font-weight:650;font-size:15px}
 #brand svg{flex:none;stroke:var(--ac)}
 #brand span{min-width:0;overflow-wrap:anywhere}
 #navlist{list-style:none;padding:4px 8px;overflow-y:auto;flex:1}
 #navlist li{
-  display:flex;align-items:center;gap:9px;padding:7px 10px;margin:1px 0;
+  display:flex;align-items:center;gap:var(--card-gap);padding:7px 10px;margin:1px 0;
   border-radius:7px;cursor:pointer;color:var(--fg2);font-weight:500;
 }
 #navlist li svg{flex:none;stroke:currentColor}
@@ -54,7 +55,7 @@ a{color:var(--ac);text-decoration:none}
 #navfoot{padding:10px 16px;border-top:1px solid var(--bd);font-size:12px;color:var(--fg2)}
 #wrap{flex:1;min-width:0;display:flex;flex-direction:column}
 #top{
-  display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 20px;
+  display:flex;align-items:center;flex-wrap:wrap;gap:var(--card-gap);padding:8px 20px;
   background:var(--panel);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5;
 }
 #burger{display:none;background:none;border:0;cursor:pointer;padding:4px}
@@ -69,42 +70,42 @@ a{color:var(--ac);text-decoration:none}
 #dirty:hover:not(:disabled){background:var(--sel);text-decoration:underline}
 .ctl{
   background:var(--panel2);border:1px solid var(--ctl-bd);border-radius:7px;
-  padding:5px 9px;min-height:var(--control-height);cursor:pointer;font-size:13px;font-weight:400;white-space:nowrap;
+  padding:5px 8px;min-height:var(--control-height);cursor:pointer;font-size:13px;font-weight:400;white-space:nowrap;
 }
 button.pri{background:var(--ac);color:var(--acfg);border-color:transparent;font-weight:600}
 button.pri:hover,.ctl:hover{filter:brightness(1.07)}
 button:disabled,.in:disabled,#fwchoose:has(:disabled){opacity:.45;cursor:default;filter:none}
-main{padding:18px 20px 40px;width:100%;overflow-y:auto;}
+main{padding:var(--section-gap) 20px 40px;width:100%;overflow-y:auto;}
 section.tab{display:none;min-width:0}
-section.tab.act{display:block}
+section.tab.act,.grid2,.system-grid,.acl-settings{display:grid;gap:var(--section-gap);min-width:0}
+section.tab.act{grid-auto-columns:minmax(0,1fr)}
+#access-tabs{margin-bottom:var(--section-gap)}
 .card{
   background:var(--panel);border:1px solid var(--bd);border-radius:10px;
-  box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px;container-type:inline-size;
+  box-shadow:var(--shadow);padding:16px var(--panel-padding);container-type:inline-size;
 }
 .card,.stack{display:flex;flex-direction:column;gap:var(--card-gap);min-width:0}
 :where(.card,.stack)>:is(button.ctl,select.in){align-self:flex-start}
 :where(.card,.stack)>:is(p,div,span):empty{display:none}
 .card h2{font-size:14px;font-weight:650;color:var(--fg);text-wrap:balance}
 .card h3,fieldset.stack>legend:not(.lb){font-size:14px;font-weight:600}
-.card h2:has(.hint){display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.card h2:has(.hint){display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--field-gap) var(--card-gap)}
 .card h2 .hint{font-weight:400;font-size:12px;color:var(--fg2);overflow-wrap:anywhere}
 .nowrap{white-space:nowrap}
 fieldset.stack{border:0;padding:0}
 fieldset.stack>legend{margin-bottom:var(--card-gap);padding:0}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-section.tab.act.grid2{display:grid}
-.grid2>.card{margin-bottom:0}
-#lagwrap{margin-bottom:16px}
+fieldset.stack>legend.lb{margin-bottom:var(--field-gap)}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
 #lagwrap>fieldset{margin-inline:0}
 .sysinfo{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--bd)}
 .sysinfo>div{
   display:grid;grid-template-columns:minmax(10.5ch,1fr) minmax(0,2fr);align-items:center;
-  gap:12px;padding:7px 12px;overflow-wrap:anywhere;
+  gap:var(--field-gap) var(--card-gap);padding:6px 8px;overflow-wrap:anywhere;
 }
 .sysinfo>div:not(:last-child){border-bottom:1px solid var(--bd)}
 .sysinfo>div:hover{background:var(--sel)}
 @container (max-width:30.5ch){
-  .sysinfo>div{grid-template-columns:minmax(0,1fr);gap:2px}
+  .sysinfo>div{grid-template-columns:minmax(0,1fr)}
 }
 @container (min-width:62ch){
   .sysinfo{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -116,11 +117,9 @@ section.tab.act.grid2{display:grid}
   .sysinfo>div:nth-child(odd):last-child:hover::after{background:var(--sel)}
 }
 .system-grid{
-  display:grid;gap:16px;margin-bottom:16px;
   grid-template-columns:minmax(0,1.12fr) minmax(0,1fr) minmax(0,1fr);
   grid-template-areas:"network services time" "network snmp time" "display maintenance password";
 }
-.system-grid>.card{margin:0}
 #sy-network-card{grid-area:network}
 #sy-services-card{grid-area:services}
 #sy-ntpcard{grid-area:time}
@@ -128,7 +127,7 @@ section.tab.act.grid2{display:grid}
 #sy-display-card{grid-area:display}
 #sy-maintenance-card{grid-area:maintenance}
 #sy-password-card{grid-area:password}
-.system-editors{margin-bottom:16px}
+#cfg-actions{justify-content:space-between}
 @media (max-width:1320px){
   .system-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -147,15 +146,15 @@ section.tab.act.grid2{display:grid}
 .card.actions{flex-direction:row}
 .actions>:is(p,span):empty,.picks:empty{display:none}
 .actions>:is(span,label){min-width:0;max-width:100%}
-.picks label,.acl-picks label{display:inline-flex;align-items:center;gap:4px}
+.picks label,.acl-picks label{display:inline-flex;align-items:center;gap:var(--field-gap)}
 .options{align-items:end}
-.options>label{display:grid;justify-items:start;gap:4px;min-width:0;max-width:100%}
+.options>label{display:grid;justify-items:start;gap:var(--field-gap);min-width:0;max-width:100%}
 #stpbridge{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;min-width:0}
 @container (min-width:45rem){
   #stpbridge{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-.mirror-ports{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.mirror-port{display:grid;gap:6px;min-width:0;border:1px solid var(--bd);border-radius:7px;padding:8px}
+.mirror-ports{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--card-gap)}
+.mirror-port{display:grid;gap:var(--field-gap);min-width:0;border:1px solid var(--bd);border-radius:7px;padding:8px}
 .mirror-port .seg{display:grid;grid-template-columns:repeat(3,1fr) minmax(max-content,1fr)}
 .mirror-port .seg button{padding-inline:2px;white-space:nowrap}
 @media (max-width:1000px){
@@ -185,8 +184,8 @@ table.t tr.sel{background:var(--panel2); font-weight: bold;}
 table.t tr:hover{background:var(--sel)}
 table.with-actions tr>:last-child,table.t .row-actions{text-align:right}
 table.with-actions:not(:has(tbody td:last-child>*)) tr>:last-child{display:none}
-table.t .actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end;gap:6px}
-.rate-field{display:flex;align-items:center;gap:4px}
+table.t .actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end}
+.rate-field,.poe-field{display:flex;align-items:center;gap:var(--field-gap)}
 .row-info{display:inline-grid;place-items:center;width:var(--control-height);height:var(--control-height);color:var(--fg2)}
 button.ctl.icon{min-width:var(--control-height);padding-inline:5px}
 table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-nums;text-align:right}
@@ -202,7 +201,6 @@ table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-num
 }
 .scrollx:has(>#mc-groups){max-height:22rem}
 #mc-groups thead{position:sticky;top:0;background:var(--panel)}
-#l2-controls,#l2-learning-controls{column-gap:24px}
 #l2-learning-controls{margin-inline-start:auto;justify-content:flex-end}
 #l2aging{width:5.25rem}
 #l2aging::-webkit-inner-spin-button{opacity:1}
@@ -230,7 +228,7 @@ table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px)}
 table.t :is(select.in,input[type=time]){width:max-content}
 .row{
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
-  gap:4px var(--card-gap);align-items:center;justify-items:start;min-width:0;
+  gap:var(--field-gap) var(--card-gap);align-items:center;justify-items:start;min-width:0;
 }
 .lb{color:var(--fg2);font-size:13px;overflow-wrap:anywhere}
 .row>:not(.lb){min-width:0;max-width:100%}
@@ -323,6 +321,7 @@ td[data-speed],td[data-speed] .badge{color:var(--pc)}
 :root[data-theme="dark"] .port.dis{color:var(--fg2);border-color:var(--ctl-bd)}
 .badge{display:inline-block;white-space:nowrap;font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--panel2);color:var(--fg2)}
 .detail-part{display:inline-block;max-width:100%}
+.badge+.badge{margin-inline-start:var(--field-gap)}
 .badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--ctl-bd);border-radius:7px;overflow:hidden}
 .seg button{
@@ -332,7 +331,7 @@ td[data-speed],td[data-speed] .badge{color:var(--pc)}
 .seg button:last-child{border-right:0}
 .seg button[aria-pressed="true"]{background:var(--ac);color:var(--acfg)}
 .seg button:focus-visible{outline-color:currentColor;outline-offset:-2px}
-#toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:calc(100% - 32px);overflow-wrap:anywhere}
+#toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:var(--card-gap);max-width:calc(100% - 32px);overflow-wrap:anywhere}
 .toast{
   background:var(--panel);border:1px solid var(--bd);border-left:4px solid var(--ac);
   border-radius:8px;padding:9px 14px;box-shadow:var(--shadow);font-size:13px;max-width:340px;
@@ -349,11 +348,12 @@ td[data-speed],td[data-speed] .badge{color:var(--pc)}
   background:var(--panel);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--shadow);
   width:min(760px,96vw);max-height:86vh;display:flex;flex-direction:column;
 }
-#mhead{display:flex;align-items:center;padding:13px 18px;border-bottom:1px solid var(--bd)}
-#mtitle{font-weight:650;font-size:15px;flex:1}
+#mhead,#mfoot{display:flex;align-items:center;gap:var(--card-gap);padding:12px var(--panel-padding)}
+#mhead{border-bottom:1px solid var(--bd)}
+#mtitle{font-weight:650;font-size:15px;flex:1;overflow-wrap:anywhere}
 #mx{background:none;border:0;font-size:19px;cursor:pointer;color:var(--fg2);padding:0 2px}
-#mbody{padding:14px 18px;overflow:auto;--row-label-width:6.5rem}
-#mfoot{padding:12px 18px;border-top:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+#mbody{padding:16px var(--panel-padding);overflow:auto;--row-label-width:6.5rem}
+#mfoot{border-top:1px solid var(--bd);flex-wrap:wrap;justify-content:flex-end}
 #mfoot:empty{display:none}
 #ptip{position:fixed;display:none;z-index:35;pointer-events:none;width:min(24rem,calc(100vw - 16px));background:var(--panel);border:1px solid var(--bd);border-radius:6px;box-shadow:var(--shadow);padding:4px 8px}
 #ptip.show{display:block}
@@ -391,8 +391,8 @@ button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
   #nav.open + #nav-overlay {display: block;}
   #burger{display:block;position:fixed;top:8px;left:10px;z-index:1002;background:var(--panel);border:0;border-radius:4px;cursor:pointer;padding:4px;}
   #brand{padding-left:46px}
-  main{padding:14px 12px 40px}
-  #top{padding:8px 12px 8px 46px;gap:7px}
+  main{padding-inline:12px}
+  #top{padding:8px 12px 8px 46px}
   #ttitle{font-size:14px}
   #dirty{padding:2px 7px}
 }
@@ -400,18 +400,14 @@ button.danger{background:var(--bad);color:var(--badfg);border-color:transparent}
   #ttitle{flex:1 0 max-content;min-width:0}
   #port-strip{order:3;flex-basis:100%}
 }
-#tab-acl.act{display:grid;gap:16px}
-.acl-settings{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
-.acl-settings>.card,#tab-acl>.card{margin-bottom:0}
+.acl-settings{grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
 #acl-counter-reset{margin-inline-start:auto}
 .acl-expression{white-space:pre-wrap;overflow-wrap:anywhere}
 .acl-error{color:var(--bad);white-space:pre-wrap}
 #stpcntd[open]>summary{margin-bottom:var(--card-gap)}
 @media (max-width:360px){
-  .card{padding-inline:10px}
+  :root{--panel-padding:10px}
   #mback{padding-inline:8px}
-  #mbody{padding-inline:10px}
-  #mbody table.t :is(th,td){padding-inline:4px}
 }
 [hidden]{display:none!important}
 </style>
@@ -909,7 +905,7 @@ applyTheme();
           <p class="small mut" data-i18n="sy_pw_note">Takes effect immediately; save to flash to keep it after reboot.</p>
         </div>
       </div>
-      <div class="grid2 system-editors">
+      <div class="grid2">
         <div class="card"><h2><span id="cfg-title" data-i18n="sy_startup">Startup configuration</span>
           <span class="hint"><span id="cfgbytes" class="nowrap"></span>, <span data-i18n="sy_replayed">replayed on every boot, with unknown lines highlighted before writing</span></span></h2>
           <textarea class="cfg" id="cfgedit" aria-labelledby="cfg-title" spellcheck="false"></textarea>
@@ -918,7 +914,7 @@ applyTheme();
               <button class="ctl" id="cfgreload" data-i18n="sy_reload">Reload from flash</button>
               <button class="ctl pri" id="cfgwrite" data-i18n="sy_write">Write to flash</button>
             </div>
-            <div class="actions" style="margin-inline-start:auto">
+            <div class="actions">
               <button class="ctl" id="cfgbackup" data-i18n="sy_cfg_backup">Download backup</button>
               <button class="ctl" id="cfgimport" data-i18n="sy_cfg_import">Import file</button>
               <input type="file" id="cfgfile" accept=".txt,.cfg,.conf,text/plain" hidden>
@@ -1003,7 +999,7 @@ applyTheme();
         </div>
         <p class="small mut" id="wol-status" role="status"></p>
       </div>
-      <div class="grid2" style="margin-bottom:16px">
+      <div class="grid2">
       <div class="card match-control-width"><h2 data-i18n="ping_settings">Settings</h2>
         <form id="ping-form" class="stack">
           <label class="row"><span class="lb" data-i18n="ping_type">Address type</span>

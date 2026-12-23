@@ -2368,6 +2368,7 @@ function buildPorts() {
         }));
         var poeCell = tr.insertCell();
         poeCell.id = "ppoe" + i;
+        poeCell.className = "poe-field";
         poeCell.hidden = true;
         tr.insertCell().appendChild(h("button", {
             class: "ctl",
@@ -2410,7 +2411,7 @@ async function loadPoePorts() {
         });
         input.checked = state.admin;
         cell.replaceChildren(h("label", {class: "switch"}, [input, h("i")]));
-        if (state.on) cell.append(" " + (state.v * state.ma / 1000).toFixed(1) + " W");
+        if (state.on) cell.append((state.v * state.ma / 1000).toFixed(1) + " W");
     });
 }
 
@@ -2703,7 +2704,7 @@ var stpLoad = singleFlight(function() {
         }
         s.ports.forEach(function(pt) {
             var p = stpKey(pt);
-            var trip = (pt.f & STP_PF.TRIP) ? " " + badge(t("stp_trip"), "bad", t("stp_trip_t")) : "";
+            var trip = (pt.f & STP_PF.TRIP) ? badge(t("stp_trip"), "bad", t("stp_trip_t")) : "";
             $("stro" + p).textContent = s.on && pt.role ? t("stp_r" + pt.role) : "-";
             $("stst" + p).innerHTML = s.on ? (pt.lk ? badge(t("stp_s" + pt.st), pt.st === 3 ? "ok" : "") : badge(t("stp_nolink"))) + trip : "-";
             $("stdb" + p).textContent = s.on ? fmtBridge(pt.db) : "-";
@@ -2904,7 +2905,7 @@ var ctrPoll = null;
 
 function showCounters(port) {
     var body = h("div", {class: "stack"});
-    var bar = h("div", {class: "actions"});
+    var bar = h("div", {class: "picks"});
     var nz = h("input", {
         type: "checkbox",
         checked: ""
@@ -2912,8 +2913,8 @@ function showCounters(port) {
     var auto = h("input", {
         type: "checkbox"
     });
-    bar.appendChild(h("label", null, [nz, document.createTextNode(" " + t("st_nonzero"))]));
-    bar.appendChild(h("label", null, [auto, document.createTextNode(" " + t("st_autoref"))]));
+    bar.appendChild(h("label", null, [nz, document.createTextNode(t("st_nonzero"))]));
+    bar.appendChild(h("label", null, [auto, document.createTextNode(t("st_autoref"))]));
     var wrap = h("div", {
         class: "scrollx"
     });
@@ -5401,7 +5402,7 @@ function writeConfig(txt, title, savedLog, reboot) {
     refresh();
     var fields = [info, warn, ed];
     if (reboot) fields.unshift(h("p", {class: "small", text: t("sy_network_reboot")}));
-    modal(title, h("div", null, fields), [h("button", {
+    modal(title, h("div", {class: "stack"}, fields), [h("button", {
         class: "ctl",
         text: t("c_cancel"),
         onclick: closeModal
@@ -5418,13 +5419,12 @@ function readPendingChanges() {
 }
 
 function showPendingChanges(log) {
-    var body = h("div", null, [h("p", {
+    var body = h("div", {class: "stack"}, [h("p", {
         class: "small mut",
         text: t(log ? "changes_note" : "changes_empty")
     })]);
     if (log) body.appendChild(h("pre", {
         class: "cfg",
-        style: "margin-top:10px",
         text: redactSecrets(log)
     }));
     var discard = h("button", {
