@@ -3017,18 +3017,12 @@ void execute_config(void) __banked
 		flash_region.len = FLASH_READ_BURST_SIZE;
 		if (!flash_read_bulk_checked(flash_buf)) {
 			print_string("ERROR: flash controller timeout while reading configuration\n");
-			return;
+			goto config_done;
 		}
 
 		__xdata uint8_t cfg_idx = 0;
 		uint8_t c = 0;
 		do {
-			if (cmd_idx >= (CMD_BUF_SIZE - 1)) {
-				cmd_buffer[cmd_idx] = NUL;
-				print_string("ERROR: Command too long, skipped\n");
-				cmd_idx = 0;
-				skipping = 1;
-			}
 			c = flash_buf[cfg_idx++];
 			if (c == 0 || c == '\n' || c == '\r') {
 				if (skipping) {
@@ -3047,9 +3041,13 @@ void execute_config(void) __banked
 				continue;
 			}
 
-			if (!skipping) {
-				cmd_buffer[cmd_idx] = c;
-				cmd_idx++;
+			if (skipping)
+				continue;
+			if (cmd_idx == CMD_BUF_SIZE - 1) {
+				print_string("ERROR: Command too long, skipped\n");
+				skipping = 1;
+			} else {
+				cmd_buffer[cmd_idx++] = c;
 			}
 		} while (cfg_idx);
 
