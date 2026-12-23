@@ -10,6 +10,8 @@ and firmware version.
 - **Ports** lists copper and SFP cages. Equal port counts can hide different wiring.
 - **OEM** groups generic profiles and units without a confirmed brand. A model
   prefix such as ZX can appear under more than one brand.
+- **Sirivision** targets use the PCB marking and revision. The board notes list
+  the corresponding case labels.
 - **Same silkscreen** — the HYWS and Lianguo 4+2 boards marked `2G5F4_10G2_V1.01`
   use different SFP and LED settings. Read the [wiring comparison](devices/2G5F4_10G2_V1.01.md).
 - **Same case label** — check the PCB revision for HYWS SGT0108S, HORACO HC-SWTGW218AS,
@@ -111,11 +113,11 @@ and firmware version.
 | Ruiying | RY-5GT-1SX | No | [FG-5GT-1SX_V1.1](devices/FG-5GT-1SX_V1.1.md) | 4M | 5 + 1 | `RUIYING_RY_5GT_1SX` |
 | Ruiying | RY-5GT-1SX-POE | Unknown | [FG-5GT-1SX_V1.1](devices/FG-5GT-1SX_V1.1.md) | — | 5 + 1 | `RUIYING_RY_5GT_1SX_POE` |
 | Ruiying | RY-8GT-1SX | No | [FG-8GT-1SX](devices/FG-8GT-1SX.md) | 1M | 8 + 1 | `RUIYING_RY_8GT_1SX` |
+| Sirivision | S25G1109FP V1.3 | Yes | [S25G1109FP_V1.3](devices/S25G1109FP_V1.3.md) | 2M | 8 + 1 | `SIRIVISION_S25G1109FP_V1_3` |
+| Sirivision | S25G2006P-N-V1.1 | Unknown | [S25G2006P-N-V1.1](devices/S25G2006P-N-V1.1.md) | 2M | 6 + 0 | `SIRIVISION_S25G2006P_N_V1_1` |
+| Sirivision | S25G2106FP V1.1 | Yes | [S25G2106FP_V1.1](devices/S25G2106FP_V1.1.md) | 2M | 5 + 1 | `SIRIVISION_S25G2106FP_V1_1` |
 | Sirivision | S25G2206FP V1.1 | Yes | [S25G2206FP_V1.1](devices/S25G2206FP_V1.1.md) | 2M | 4 + 2 | `SIRIVISION_S25G2206FP_V1_1` |
-| Sirivision | SR-S25G1006-N | Unknown | [S25G2006P-N-V1.1](devices/S25G2006P-N-V1.1.md) | 2M | 6 + 0 | `SIRIVISION_SR_S25G1006_N` |
-| Sirivision | SR-S25G2106F | Unknown | [S25G2106FP_V1.1](devices/S25G2106FP_V1.1.md) | 2M | 5 + 1 | `SIRIVISION_SR_S25G2106F` |
-| Sirivision | SR-S25G2109F | Yes | [S25G1109FP_V1.3](devices/S25G1109FP_V1.3.md) | 2M | 8 + 1 | `SIRIVISION_SR_S25G2109F` |
-| Sirivision | SR-S25G2206F | No | [SR-S25G2206F-N-V1.2](devices/SR-S25G2206F-N-V1.2.md) | 2M | 4 + 2 | `SIRIVISION_SR_S25G2206F` |
+| Sirivision | SR-S25G2206F-N-V1.2 | No | [SR-S25G2206F-N-V1.2](devices/SR-S25G2206F-N-V1.2.md) | 2M | 4 + 2 | `SIRIVISION_SR_S25G2206F_N_V1_2` |
 | SODOLA | SL-SGT0108S | No | [25GF_10G_V1.03](devices/25GF_10G_V1.03.md) | 0.5M | 8 + 1 | `SODOLA_SL_SGT0108S` |
 | SODOLA | SL-SWTGW0108P | Yes | [S1100W-8GT-1SX_73N_V1.04](devices/S1100W-8GT-1SX_73N_V1.04.md) | 2M | 8 + 1 | `SODOLA_SL_SWTGW0108P` |
 | SODOLA | SL-SWTGW215AS-D | Yes | [PCB-SWTG115AS-V2.1-17443](devices/PCB-SWTG115AS-V2.1-17443.md) | 2M | 5 + 1 | `SODOLA_SL_SWTGW215AS_D` |
@@ -193,7 +195,7 @@ does not establish that every feature works on a given unit.
 - MokerLink [2G04210GSMX](devices/S600P-4G-1XTG-1S+_V1.02.md), [2G05110GS](devices/PCB-SWTG115AS-V1.0-11639.md)
 - OEM [GRJ-4GT-2SX](devices/GRJ-4GT-2SX.md), [SWTG024AS V2.0 managed and unmanaged](devices/PCB-SWTG024AS-V2.0-17452.md), [ZX-SWTG018AS](devices/PCB-SWTG118AS-V1.0-11430.md)
 - Ruiying [RY-5GT-1SX](devices/FG-5GT-1SX_V1.1.md), [RY-5GT-1SX-POE](devices/FG-5GT-1SX_V1.1.md)
-- Sirivision [SR-S25G1006-N](devices/S25G2006P-N-V1.1.md), [SR-S25G2106F](devices/S25G2106FP_V1.1.md)
+- Sirivision [S25G2006P-N-V1.1](devices/S25G2006P-N-V1.1.md), [S25G2106FP V1.1](devices/S25G2106FP_V1.1.md)
 - Tenda [TEM2005D](devices/10061921-V1.1.md)
 - UGREEN [CM753-35048 A1](devices/CM753-35048-A1.md), [CM754-35049 A1](devices/CM754-35049-A1.md)
 - XikeStor [SKS3210-4E2X](devices/PCB-SWTG024AS-V2.0-17452.md)
@@ -205,7 +207,7 @@ does not establish that every feature works on a given unit.
 - [UGREEN CM754-15812 A2](devices/CM754-15812-A2.md) has partial copper forwarding
   checks. The [35049 A1](devices/CM754-35049-A1.md) has different wiring and awaits testing.
 - Owners reported normal operation of the [MiMC D4S2TX(P)](devices/PCB-K0402W-V3.0.md)
-  and [Sirivision SR-S25G2206F with the FP board](devices/S25G2206FP_V1.1.md).
+  and [Sirivision S25G2206FP V1.1](devices/S25G2206FP_V1.1.md).
   Their firmware versions and individual checks were not provided.
 - The [keepLINK KP-9000-9XHPML-X V3.1 PoE profile](poe-rtl8238b.md)
   requires a matching PSE image for PoE management. Other boards may supply

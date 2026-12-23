@@ -489,28 +489,28 @@
     "pcb": "FG_8GT_1SX"
   },
   {
+    "machine": "SIRIVISION_S25G1109FP_V1_3",
+    "friendly_name": "Sirivision S25G1109FP V1.3",
+    "pcb": "S25G1109FP_V1_3"
+  },
+  {
+    "machine": "SIRIVISION_S25G2006P_N_V1_1",
+    "friendly_name": "Sirivision S25G2006P-N-V1.1",
+    "pcb": "S25G2006P_N_V1_1"
+  },
+  {
+    "machine": "SIRIVISION_S25G2106FP_V1_1",
+    "friendly_name": "Sirivision S25G2106FP V1.1",
+    "pcb": "S25G2106FP_V1_1"
+  },
+  {
     "machine": "SIRIVISION_S25G2206FP_V1_1",
     "friendly_name": "Sirivision S25G2206FP V1.1",
     "pcb": "S25G2206FP_V1_1"
   },
   {
-    "machine": "SIRIVISION_SR_S25G1006_N",
-    "friendly_name": "Sirivision SR-S25G1006-N",
-    "pcb": "S25G2006P_N_V1_1"
-  },
-  {
-    "machine": "SIRIVISION_SR_S25G2106F",
-    "friendly_name": "Sirivision SR-S25G2106F",
-    "pcb": "S25G2106FP_V1_1"
-  },
-  {
-    "machine": "SIRIVISION_SR_S25G2109F",
-    "friendly_name": "Sirivision SR-S25G2109F",
-    "pcb": "S25G1109FP_V1_3"
-  },
-  {
-    "machine": "SIRIVISION_SR_S25G2206F",
-    "friendly_name": "Sirivision SR-S25G2206F",
+    "machine": "SIRIVISION_SR_S25G2206F_N_V1_2",
+    "friendly_name": "Sirivision SR-S25G2206F-N-V1.2",
     "pcb": "SR_S25G2206F_N_V1_2"
   },
   {
