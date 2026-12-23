@@ -106,6 +106,7 @@ function renderModuleTable(ports, identity, label) {
         values.forEach((column, j) => {
             const cell = cells[j + 1];
             const value = column.get(name) || "–";
+            if (name === state) setLinkSpeed(cell, ports[j]);
             if (cell.textContent !== String(value)) cell.textContent = value;
         });
     });

@@ -1159,22 +1159,32 @@ function badge(txt, cls, tip) {
     return '<span class="badge' + (cls ? " " + cls : "") + '"' + (tip ? ' title="' + esc(tip) + '"' : "") + ">" + label + (tip ? " 🛈" : "") + "</span>"
 }
 
-function linkUp(p) {
-    return p.enabled && p.link && p.link !== "DOWN";
+function linkSpeed(p) {
+    if (!p.enabled || !p.link || p.link === "DOWN") return "";
+    return p.link === "1000M" ? "1G" : p.link;
+}
+
+function setLinkSpeed(el, p) {
+    var speed = linkSpeed(p).replace(/-[HF]D$/, "");
+    if (speed) {
+        if (el.dataset.speed !== speed) el.dataset.speed = speed;
+    } else delete el.dataset.speed;
 }
 
 function linkText(p, duplex) {
     if (!p.enabled) return t("c_off");
-    if (!linkUp(p)) return t("c_down");
-    var speed = p.link === "1000M" ? "1G" : p.link;
+    var speed = linkSpeed(p);
+    if (!speed) return t("c_down");
     if (duplex && typeof p.full_duplex === "boolean") {
         return speed + "/" + t(p.full_duplex ? "c_full" : "c_half");
     }
     return speed;
 }
 
-function linkBadge(p) {
-    return badge(linkText(p, true), linkUp(p) ? "ok" : "");
+function renderLinkBadge(cell, p) {
+    setLinkSpeed(cell, p);
+    var text = linkText(p, true);
+    if (cell.textContent !== text) cell.innerHTML = badge(text);
 }
 
 $("themeSel").value = selectedTheme;
@@ -1934,9 +1944,7 @@ function updateStrip() {
         var passable = !p.isSFP || p.enabled;
         el.classList.toggle("dino-cover", passable && behind);
         if (passable) behind = !behind;
-        var up = linkUp(p);
-        el.classList.toggle("up", !!up);
-        if (up) el.style.setProperty("--pc", "var(" + "--s" + p.link.replace(/\-[HF]D$/,"").replace("2.5G","2G5").toLowerCase() + ")");
+        setLinkSpeed(el, p);
         lb.textContent = linkText(p, false);
     });
     if (S.tip != null) portTip(S.tip);
@@ -2041,6 +2049,7 @@ function detailTable(p) {
     var body = tb.createTBody();
     portRows(p).forEach(function([label, text, count]) {
         var value = h("td");
+        if (label === t("p_state")) setLinkSpeed(value, p);
         // Keep each module identifier, power reading or advertised mode together.
         text.split(/(?<=[/,]) /).forEach(function(part, i, parts) {
             if (i) value.append(" ");
@@ -2232,7 +2241,7 @@ function dashStatus() {
         if (!r) return;
         var rt = S.rates[p.port - 1];
         r.cells[0].textContent = portLabel(p);
-        r.cells[1].innerHTML = linkBadge(p);
+        renderLinkBadge(r.cells[1], p);
         r.cells[2].textContent = rangeStr(dashVlans[p.port] || []);
         setPacketCount(r.cells[3], rt && rt.tx != null ? Math.round(rt.tx) : null);
         setPacketCount(r.cells[4], p.txG);
@@ -2399,7 +2408,7 @@ function portsStatus() {
             el = $("plink" + i);
         var mc = $("pmac" + i);
         if (mc) mc.textContent = p.macs == null ? "–" : parseInt(p.macs, 16) & 0x1fff;
-        if (el) el.innerHTML = linkBadge(p);
+        if (el) renderLinkBadge(el, p);
         var enabled = $("pen" + i);
         if (enabled && !enabled.dataset.dirty) {
             enabled.checked = p.enabled;

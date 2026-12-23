@@ -11,7 +11,7 @@
   --ctl-bd:var(--bd);
   --ac:#0969da;--acfg:#ffffff;--ok:#158744;--bad:#cf222e;--badfg:#ffffff;--warn:#9a6700;--cy:#1b7c83;
   --sel:rgba(9,105,218,.10);--shadow:0 2px 10px rgba(20,30,40,.07);
-  --s10m:#b58900;--s100m:#b58900;--s500m:#b58900;--s1000m:#159744;--s2g5:#0d9488;--s5g:#0d9488;--s10g:#2563eb;
+  --speed-yellow:#c79800;--speed-green:#009b32;--speed-blue:#0066f5;
   --control-height:32px;--card-gap:10px;
 }
 :root[data-theme="dark"]{
@@ -21,7 +21,7 @@
   --ctl-bd:#667586;
   --ac:#69a4ff;--acfg:#0e1116;--ok:#3fb950;--bad:#ff746d;--badfg:#0e1116;--warn:#d29922;--cy:#39c5cf;
   --sel:rgba(76,142,247,.16);--shadow:0 2px 10px rgba(0,0,0,.35);
-  --s10m:#d29922;--s100m:#d29922;--s500m:#d29922;--s1000m:#3fb950;--s2g5:#2dd4bf;--s5g:#2dd4bf;--s10g:#58a6ff;
+  --speed-yellow:#ffda28;--speed-green:#40df60;--speed-blue:#4d9aff;
 }
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
@@ -335,11 +335,15 @@ table[data-fit-selects][data-measuring-controls] select.in{width:max-content;min
 }
 .port.sfp .jack{width:24px;height:16px;margin:0 auto 2px;border-top-width:5px}
 .port.sfp .jack:before{width:10px;margin-bottom:2px;border-radius:0 0 1px 1px;background-color:var(--panel2)}
-.port.up{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 10%,var(--panel2))}
-.port.up .jack{border-color:var(--pc);opacity:1}
-.port.up .jack:before{background-color:var(--pc)}
-.port.up.sfp .jack:before{background-color:color-mix(in srgb,var(--pc) 10%,var(--panel2))}
-.port.up .ps{color:var(--pc);font-weight:600}
+[data-speed="10M"],[data-speed="100M"],[data-speed="500M"]{--pc:var(--speed-yellow)}
+[data-speed="1G"],[data-speed="2.5G"]{--pc:var(--speed-green)}
+[data-speed="5G"],[data-speed="10G"]{--pc:var(--speed-blue)}
+td[data-speed],td[data-speed] .badge{color:var(--pc)}
+.port[data-speed]{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 10%,var(--panel2))}
+.port[data-speed] .jack{border-color:var(--pc);opacity:1}
+.port[data-speed] .jack:before{background-color:var(--pc)}
+.port[data-speed].sfp .jack:before{background-color:color-mix(in srgb,var(--pc) 10%,var(--panel2))}
+.port[data-speed] .ps{color:var(--pc);font-weight:600}
 .port.dis{border-style:dashed}
 :root:not([data-theme="dark"]) .port.dis{
   --port-muted:color-mix(in srgb,var(--fg2) 45%,var(--panel));
