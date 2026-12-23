@@ -35,10 +35,13 @@ __xdata struct vlan_settings vlan_settings;
 
 #define VLAN_TABLE_SIZE 4095
 #define VLAN_BITMAP_SIZE ((VLAN_TABLE_SIZE + 7) / 8)
-/* Keep configured membership available while 802.1X limits the hardware
- * table. The ninth user port and the occupied VIDs use one bit each. */
+/* Cache configured 802.1X membership relative to the first wired MAC.
+ * Only a full nine-port board needs the extra bit per VID. */
+#define VLAN_PORT_COUNT (MACHINE_MAX_PORT - MACHINE_MIN_PORT + 1)
 static __xdata uint8_t vlan_members_low[VLAN_TABLE_SIZE];
+#if VLAN_PORT_COUNT > 8
 static __xdata uint8_t vlan_members_high[VLAN_BITMAP_SIZE];
+#endif
 static __xdata uint8_t vlan_members_used[VLAN_BITMAP_SIZE];
 static __code const uint8_t vlan_vid_bit[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 static __xdata uint16_t guest_ports;
@@ -52,15 +55,27 @@ static void vlan_remember_members(__xdata uint16_t vlan, __xdata uint16_t member
 
 	group = vlan >> 3;
 	bit = vlan_vid_bit[vlan & 7];
-	vlan_members_low[vlan] = (uint8_t)members;
+	vlan_members_low[vlan] = members >> MACHINE_MIN_PORT;
+#if VLAN_PORT_COUNT > 8
 	if (members & 0x100)
 		vlan_members_high[group] |= bit;
 	else
 		vlan_members_high[group] &= ~bit;
-	if (members & (PMASK_CPU - 1))
+#endif
+	if (members)
 		vlan_members_used[group] |= bit;
 	else
 		vlan_members_used[group] &= ~bit;
+}
+
+static uint16_t vlan_saved_members(uint16_t vlan)
+{
+	uint16_t members = (uint16_t)vlan_members_low[vlan] << MACHINE_MIN_PORT;
+#if VLAN_PORT_COUNT > 8
+	if (vlan_members_high[vlan >> 3] & vlan_vid_bit[vlan & 7])
+		members |= 0x100;
+#endif
+	return members;
 }
 
 /* The caller has checked the engine and populated DATA_IN_A. */
@@ -246,9 +261,9 @@ int8_t vlan_get_configured(__xdata uint16_t vlan) __banked
 	if (vlan_get(vlan) < 0)
 		return -1;
 	if (guest_ports && vlan != guest_vid) {
-		sfr_data[3] |= vlan_members_low[vlan] & (uint8_t)guest_ports;
-		if ((guest_ports & 0x100) && (vlan_members_high[vlan >> 3] & vlan_vid_bit[vlan & 7]))
-			sfr_data[2] |= 1;
+		uint16_t restore = vlan_saved_members(vlan) & guest_ports;
+		sfr_data[3] |= (uint8_t)restore;
+		sfr_data[2] |= restore >> 8;
 	}
 	return 0;
 }
@@ -271,7 +286,6 @@ void port_dot1x_guest_set(uint16_t ports, uint16_t vid) __banked __reentrant
 	static __xdata uint16_t changed;
 	static __xdata uint8_t port;
 	static __xdata uint8_t used;
-	static __xdata uint8_t high;
 	static __xdata bool retry;
 
 	if (!retry && ports == guest_ports && (!ports || vid == guest_vid))
@@ -287,11 +301,10 @@ void port_dot1x_guest_set(uint16_t ports, uint16_t vid) __banked __reentrant
 		used = vlan_members_used[group];
 		if (!used)
 			continue;
-		high = vlan_members_high[group];
-		for (vlan = group << 3; used; used >>= 1, high >>= 1, vlan++) {
+		for (vlan = group << 3; used; used >>= 1, vlan++) {
 			if (!(used & 1))
 				continue;
-			members = ((uint16_t)(high & 1) << 8) | vlan_members_low[vlan];
+			members = vlan_saved_members(vlan);
 			if (!retry) {
 				if (vlan == vid) {
 					if (vid == guest_vid || !(members & guest_ports))
