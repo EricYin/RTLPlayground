@@ -1206,17 +1206,19 @@ $("langSel").addEventListener("change", function() {
 });
 i18nApply();
 
-var cardFields = ":is(input.in,select.in):not(table *)";
-
 function inputLength(input) {
     if (input.type === "number") return Math.max(input.min.length, input.max.length, 1);
     return input.size;
 }
 
-function fitCardControls(card, available) {
-    if (!card.clientWidth) return;
+function widest(elements) {
+    return Math.max(0, ...Array.from(elements, function(el) {
+        return el.getBoundingClientRect().width;
+    }));
+}
+
+function fitCardControls(card, fields, available) {
     var inputWidth = 0, selectWidth = 0;
-    var fields = card.querySelectorAll(cardFields);
     var labels = card.querySelectorAll(".row > .lb");
     if (!fields.length && !labels.length) return;
     fields.forEach(function(field) {
@@ -1228,9 +1230,7 @@ function fitCardControls(card, available) {
         if (field.matches("select")) selectWidth = Math.max(width, selectWidth);
         else inputWidth = Math.max(width, inputWidth);
     });
-    var labelWidth = Math.ceil(Math.max(0, ...Array.from(labels, function(label) {
-        return label.getBoundingClientRect().width;
-    })));
+    var labelWidth = Math.ceil(widest(labels));
     var needed = labelWidth + parseFloat(getComputedStyle(card).columnGap) + Math.max(inputWidth, selectWidth);
     card.removeAttribute("data-measuring-controls");
     card.style.setProperty("--input-width", inputWidth ? inputWidth + "px" : "auto");
@@ -1241,21 +1241,27 @@ function fitCardControls(card, available) {
     }
 }
 
-function observeControlWidths(card) {
-    var measured = cardFields + ", .row";
+function observeControlWidths(group) {
+    var table = group.matches("table");
+    var selector = table ? "td > .in" : ":is(input.in,select.in):not(table *)";
+    var measured = table ? selector : selector + ", .row";
     var frame, available;
     function resize() {
         if (!frame) frame = requestAnimationFrame(function() {
             frame = 0;
-            fitCardControls(card, available);
+            if (!group.clientWidth) return;
+            var fields = group.querySelectorAll(selector);
+            if (!table) return fitCardControls(group, fields, available);
+            group.style.removeProperty("--field-min");
+            group.style.setProperty("--field-min", widest(fields) + "px");
         });
     }
     new ResizeObserver(function(entries) {
         available = entries[0].contentRect.width;
         resize();
-    }).observe(card);
-    card.addEventListener("input", function(event) {
-        if (event.target.type === "text" && event.target.matches(cardFields)) resize();
+    }).observe(group);
+    group.addEventListener("input", function(event) {
+        if (event.target.type === "text" && event.target.matches(selector)) resize();
     });
     new MutationObserver(function(changes) {
         if (changes.some(function(change) {
@@ -1265,7 +1271,7 @@ function observeControlWidths(card) {
                     return node.nodeType === 1 && (node.matches(measured) || node.querySelector(measured));
                 });
         })) resize();
-    }).observe(card, {
+    }).observe(group, {
         childList: true, subtree: true, characterData: true, attributes: true,
         attributeFilter: ["hidden", "label", "min", "max", "size", "placeholder"]
     });

@@ -186,7 +186,7 @@ table.with-actions tr>:last-child,table.t .row-actions{text-align:right}
 table.with-actions:not(:has(tbody td:last-child>*)) tr>:last-child{display:none}
 table.t .actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end}
 .poe-field{display:flex;align-items:center;gap:var(--field-gap)}
-.rate-field{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--field-gap)}
+.rate-field{display:grid;width:max-content;grid-template-columns:repeat(2,1fr);gap:var(--field-gap)}
 .row-info{display:inline-grid;place-items:center;width:var(--control-height);height:var(--control-height);color:var(--fg2)}
 button.ctl.icon{min-width:var(--control-height);padding-inline:5px}
 table.t .num,#mc-activity tr>:not(:first-child){font-variant-numeric:tabular-nums;text-align:right}
@@ -229,13 +229,13 @@ input.in.sm{width:7em}
   field-sizing:content;min-width:calc(var(--input-content) + 18px);
 }
 .match-control-width[data-measuring-controls] input.in[type=number]:not(table *){min-width:calc(var(--input-content) + 36px)}
-table.t .in{width:100%;max-width:none}
-table.t input.in:not([type]){field-sizing:content;min-width:7em}
-/* Size the intrinsic track by digit count, then fill its share of the row. */
-table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px);min-width:100%}
+/* Match the widest field in the table or the two equal tracks of a rate pair. */
+table.t .in{width:max-content;min-width:var(--field-min,0px);max-width:none}
+table.t .rate-field .in{min-width:100%}
+table.t input.in:not([type]){field-sizing:content}
+table.t input.in[type=number]{width:calc(var(--digits,5ch) + 36px)}
 #stpcfg{--digits:9ch}
 #btable,#sctable{--digits:8ch}
-table.t :is(select.in,input[type=time]){min-width:max-content}
 .row{
   display:grid;grid-template-columns:var(--row-columns,var(--row-label-width,max-content) minmax(0,1fr));
   gap:var(--field-gap) var(--card-gap);align-items:center;justify-items:start;min-width:0;
@@ -485,7 +485,7 @@ applyTheme();
 
     <section class="tab" id="tab-ports">
       <div class="card"><h2 data-i18n="pt_title">Port configuration</h2>
-        <div class="scrollx"><table class="t with-actions" id="ptable">
+        <div class="scrollx"><table class="t with-actions match-control-width" id="ptable">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="c_name">Name</th><th data-i18n="c_link">Link</th><th data-i18n="pt_conn">Devices learned</th><th data-i18n="pt_speed">Speed</th><th data-i18n="pt_mtu">MTU</th><th id="pt-poe" hidden scope="col">PoE</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="pt_sfp_note">Use Save to flash to keep SFP speed after reboot.</p>
@@ -522,7 +522,7 @@ applyTheme();
         <p class="small mut" data-i18n="stp_prio_note">Lower priority wins the root election (default 8 = 32768). Settings apply immediately; use Save to flash to keep them.</p>
       </div>
       <div class="card"><h2 data-i18n="stp_portcfg">Port configuration</h2>
-        <div class="scrollx"><table class="t with-actions" id="stpcfg">
+        <div class="scrollx"><table class="t with-actions match-control-width" id="stpcfg">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="stp_edge">Edge</th><th data-i18n="stp_pcost">Path cost</th><th data-i18n="stp_pprio">Priority</th><th data-i18n="stp_guard">Guard</th><th data-i18n="stp_filter">BPDU filter</th><th data-i18n="stp_p2p">Point-to-point</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="stp_port_note">Edge ports forward immediately and cause no topology change; Auto treats a port as edge after 3 s without BPDUs, and any received BPDU revokes it. Path cost 0 = automatic.</p>
@@ -562,7 +562,7 @@ applyTheme();
     <section class="tab" id="tab-l2">
       <div class="card">
         <h2 data-i18n="l2_static_title">Static MAC table</h2>
-        <div class="scrollx"><table class="t with-actions" id="l2-static-table">
+        <div class="scrollx"><table class="t with-actions match-control-width" id="l2-static-table">
           <thead><tr><th>MAC</th><th data-i18n="l2_static_name">Hostname (optional)</th><th>VLAN</th><th data-i18n="c_port">Port</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody>
         </table></div>
@@ -720,7 +720,7 @@ applyTheme();
         </form>
       </div>
       <div class="card"><h2 data-i18n="stp_portcfg">Port configuration</h2>
-        <div class="scrollx"><table class="t" id="x_table">
+        <div class="scrollx"><table class="t match-control-width" id="x_table">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="x_mode">Mode</th><th data-i18n="x_action">Unauthorized traffic</th><th data-i18n="x_mab">MAC bypass</th><th data-i18n="x_status">Status</th><th data-i18n="x_supplicant">Supplicant</th><th data-i18n="x_counts">OK / fail</th></tr></thead>
           <tbody></tbody></table></div>
         <p class="small mut" data-i18n="x_note">auto waits for a supplicant on the port, force-auth and force-unauth set the state by hand. Unauthorized traffic is dropped or moved to the guest VLAN (0 = none).</p>
@@ -729,7 +729,7 @@ applyTheme();
 
     <section class="tab" id="tab-bw">
       <div class="card"><h2><span data-i18n="bw_title">Bandwidth limits</span> <span class="hint nowrap" data-i18n="bw_h">Mbit/s, 0.016-10000</span></h2>
-        <div class="scrollx"><table class="t with-actions" id="btable">
+        <div class="scrollx"><table class="t with-actions match-control-width" id="btable">
           <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="bw_in">Ingress limit</th><th data-unit>Mbit/s</th><th data-i18n="bw_exceed">When exceeded</th><th data-i18n="bw_out">Egress limit</th><th data-unit>Mbit/s</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
       </div>
@@ -990,7 +990,7 @@ applyTheme();
       <div class="card">
         <h2 data-i18n="wol_title">Wake-on-LAN</h2>
         <p class="small mut" data-i18n="wol_schedule_note">Uses the switch's local time after clock synchronization. Leave the time blank for manual wake-up only.</p>
-        <div class="scrollx"><table class="t" id="wol-hosts">
+        <div class="scrollx"><table class="t match-control-width" id="wol-hosts">
           <thead><tr><th data-i18n="c_name">Name</th><th>MAC</th><th>VLAN</th><th data-i18n="wol_daily">Daily wake-up</th><th class="row-actions" data-i18n="wol_actions">Other actions</th></tr></thead>
           <tbody></tbody>
         </table></div>
