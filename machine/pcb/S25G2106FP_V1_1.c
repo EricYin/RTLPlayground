@@ -21,11 +21,11 @@ __code const struct machine machine = {
 	.port_led_set = {0, 0, 0, 1, 0, 0, 0, 0, 0},
 	.led_sets = {
 		{
-			// RJ45 LED0 green, LED2 yellow, inferred from the FP board family.
-			LEDS_2G5 | LEDS_TWO_PAIR_2G5 | LEDS_LINK | LEDS_ACT,
-			0,
+			// RJ45 LED0 is yellow at lower speeds, LED2 is green at 2.5G.
 			LEDS_1G | LEDS_TWO_PAIR_1G | LEDS_500M | LEDS_100M | LEDS_10M |
 				LEDS_LINK | LEDS_ACT,
+			0,
+			LEDS_2G5 | LEDS_TWO_PAIR_2G5 | LEDS_LINK | LEDS_ACT,
 			0,
 		}, {
 			// SFP+ LED0 retains the factory all-rate link/activity mask.
