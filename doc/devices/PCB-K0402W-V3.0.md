@@ -9,6 +9,12 @@ of the device just above the big label, might be covered by a QC sticker.
 
 ### Brands
 
+* Davuaz Da-K6402W (reported by [wired-dev](https://github.com/RTLPlayground/firmware/pull/1160)).
+  The label shows four copper ports and two SFP+ cages. Check the PCB
+  revision and wiring before selecting a shared build.
+
+  <img src="photos/PCB-K0402W-V3.0/Davuaz_Da-K6402W.jpg" width="400" />
+
 * FOXNEO FNS-1200 (non-PoE; different PCB from the FNS-1200P)
 
   On the tested FNS-1200, the front-panel selector in the **VLAN** position

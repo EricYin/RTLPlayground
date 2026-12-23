@@ -73,6 +73,7 @@ and firmware version.
 | keepLINK | KP-9000-9XHPML-X V3.1 | Yes | [2M-PCB23-V3.1](devices/2M-PCB23-V3.1.md) | — | 8 + 1 | `KEEPLINK_KP_9000_9XHPML_X_V3_1` |
 | KuWFi | HG0801XG-P | No | [HG0801XG_V1.1](devices/HG0801XG_V1.1.md) | 1M | 8 + 1 | `KUWFI_HG0801XG_P` |
 | Lianguo | 2G5F4_10G2 V1.01 | No | [2G5F4_10G2_V1.01 (LOS51)](devices/2G5F4_10G2_V1.01.md#lianguo-profile) | 0.5M | 4 + 2 | `LIANGUO_2G5F4_10G2_V1_01` |
+| Lianguo | LG-SG13P-2.5G | No | [4P_2.5G_V1.3](devices/4P_2.5G_V1.3.md) | 0.5M | 4 + 0 | `LIANGUO_LG_SG13P_2_5G` |
 | Lianguo | LG-SG4T2 | Unknown | [PCB-SWTG024AS-A-V2.0.1_19650](devices/PCB-SWTG024AS-A-V2.0.1_19650.md) | — | 4 + 2 | `LIANGUO_LG_SG4T2` |
 | Lianguo | LG-SG5T1 | No | [PCB-SWTG024AS-V2.0_16895](devices/PCB-SWTG024AS-V2.0_16895.md) | 0.5M | 5 + 1 | `LIANGUO_LG_SG5T1` |
 | Lianguo | LG-SG5T1 (WEB) | Yes | [PCB-SWTG024AS-A-V2.0.1_19650 (1S1C)](devices/PCB-SWTG024AS-A-V2.0.1_19650.md) | 2M | 5 + 1 | `LIANGUO_LG_SG5T1_WEB` |
@@ -151,6 +152,7 @@ from the V3.0 unit below.
 | Brand | Model | Managed | PCB and notes | Flash | Ports |
 | --- | --- | --- | --- | --- | --- |
 | Binardat | 2G06-04210GS | No | [20240111, reported](devices/20240111.md) | — | 4 + 2 |
+| Davuaz | Da-K6402W | No | [PCB-K0402W-V3.0, reported](devices/PCB-K0402W-V3.0.md) | — | 4 + 2 |
 | HORACO | HC-SWTGW215AS | Yes | [PCB-SWTG024AS-A-V2.0.1_19650](devices/PCB-SWTG024AS-A-V2.0.1_19650.md) | 2M | 5 + 1 |
 | HORACO | LG-SWTG018AS / HC-ST0910G | No | [PCB-SWTG118AS-V1.0-11430](devices/PCB-SWTG118AS-V1.0-11430.md) | 0.5M | 8 + 1 |
 | HORACO | ZX-SWTG124AS | Yes | [PCB-SWTG024AS-V2.0-17452](devices/PCB-SWTG024AS-V2.0-17452.md) | — | 4 + 2 |

@@ -294,6 +294,11 @@
     "profile_header": "machine/2G5F4_10G2_V1_01__LOS51.h"
   },
   {
+    "machine": "LIANGUO_LG_SG13P_2_5G",
+    "friendly_name": "Lianguo LG-SG13P-2.5G",
+    "pcb": "4P_2_5G_V1_3"
+  },
+  {
     "machine": "LIANGUO_LG_SG4T2",
     "friendly_name": "Lianguo LG-SG4T2",
     "pcb": "PCB_SWTG024AS_A_V2_0_1_19650"
