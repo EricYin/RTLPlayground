@@ -16,7 +16,6 @@ extern __code const struct machine machine;
 extern __xdata uint8_t outbuf[TCP_OUTBUF_SIZE];
 extern __xdata uint16_t slen;
 extern __xdata uint16_t cont_len;
-extern __xdata uint32_t cont_addr;
 extern __xdata uint8_t cmd_history[CMD_HISTORY_SIZE];
 extern __xdata uint16_t cmd_history_ptr;
 extern __xdata struct flash_region_t flash_region;
@@ -51,50 +50,32 @@ void send_poe(void) __banked
 }
 #endif
 
+#define CONFIG_CHUNK 128
 void send_config(void) __banked
 {
-	static __xdata uint8_t tail[128];
-	__xdata uint8_t * __xdata dst;
-	__xdata uint16_t offset = 0, chunk, i, capacity;
-
+	/* The whole sector fits after the response header. Stop reading at
+	 * the first chunk with a terminator, including for an empty config. */
+	_Static_assert(TCP_OUTBUF_SIZE >= CONFIG_LEN + 128, "configuration response buffer");
+	_Static_assert(CONFIG_LEN % CONFIG_CHUNK == 0, "whole configuration chunks");
+	__xdata uint16_t offset;
 	slen = strtox(outbuf, HTTP_RESPONSE_TXT);
-	capacity = TCP_OUTBUF_SIZE - slen;
-
-	/* Read the first response bytes directly into outbuf. Scan the remainder
-	 * into scratch space so HTTP continuation ends at the stored NUL. */
-	while (offset < CONFIG_LEN) {
-		chunk = CONFIG_LEN - offset;
-		if (chunk > sizeof(tail))
-			chunk = sizeof(tail);
-		if (offset < capacity) {
-			dst = outbuf + slen + offset;
-			if (chunk > capacity - offset)
-				chunk = capacity - offset;
-		} else {
-			dst = tail;
-		}
+	cont_len = 0;
+	for (offset = 0; offset < CONFIG_LEN; offset += CONFIG_CHUNK) {
 		flash_region.addr = CONFIG_START + offset;
-		flash_region.len = chunk;
+		flash_region.len = CONFIG_CHUNK;
+		__xdata uint8_t *dst = outbuf + slen;
 		if (!flash_read_bulk_checked(dst)) {
-			cont_len = 0;
 			slen = strtox(outbuf, "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n"
 				      "Content-Type: text/plain\r\n\r\nFlash controller timeout\n");
 			return;
 		}
-
-		for (i = 0; i < chunk && dst[i]; i++)
+		uint8_t i;
+		for (i = 0; i < CONFIG_CHUNK && dst[i]; i++)
 			;
-		offset += i;
-		if (i < chunk)
-			break;
+		slen += i;
+		if (i < CONFIG_CHUNK)
+			return;
 	}
-
-	if (offset > capacity) {
-		cont_len = offset - capacity;
-		cont_addr = CONFIG_START + capacity;
-		offset = capacity;
-	}
-	slen += offset;
 }
 
 void send_cmd_log(void) __banked

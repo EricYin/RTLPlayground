@@ -60,6 +60,20 @@ extern __xdata volatile uint8_t stack_high_water;
 
 __code const char * __code const http_storm_names[STORM_TYPES] = { "bcast", "mcast", "ucast", "umcast" };
 
+static void json_add_array_string_item(__code const char *item)
+{
+	if (slen && outbuf[slen - 1] != '[')
+		char_to_html(',');
+	str_code_to_html(item);
+}
+
+static void json_add_array_uint_item(uint8_t x)
+{
+	if (slen && outbuf[slen - 1] != '[')
+		char_to_html(',');
+	itoa_html(x);
+}
+
 static void str_x_to_html(__xdata const char *s)
 {
 	while (*s)

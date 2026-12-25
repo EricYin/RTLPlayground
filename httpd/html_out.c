@@ -25,52 +25,39 @@ void char_to_html(char c)
 	outbuf[slen++] = c;
 }
 
-/* Converts a uint8_t to raw string.
-   Suppress leading zeros.
-*/
 void itoa_html(uint8_t v)
 {
-	uint8_t t = (v / 100);
-	// when print_zeros is not zero, we know that a non-zero number has printed.
-	// That have to print all the next numbers.
-	uint8_t print_zeros = t;
-	if (print_zeros)
-		outbuf[slen++] = '0' + t;
-	t = (v / 10) % 10;
-	print_zeros |= t;
-	if (print_zeros)
-		outbuf[slen++] = '0' + t;
-	outbuf[slen++] = '0' + (v % 10);
+	if (v >= 100)
+		char_to_html('0' + v / 100);
+	if (v >= 10)
+		char_to_html('0' + (v / 10) % 10);
+	char_to_html('0' + v % 10);
 }
 
-void itoa16_html(uint16_t v) /* up to five digits (65535) */
+void itoa16_html(uint16_t v)
 {
-	uint8_t print_zeros = 0;
-	uint8_t d;
-	d = v / 10000;
-	if (d) { char_to_html('0' + d); print_zeros = 1; }
-	d = (v / 1000) % 10;
-	if (d || print_zeros) { char_to_html('0' + d); print_zeros = 1; }
-	d = (v / 100) % 10;
-	if (d || print_zeros) { char_to_html('0' + d); print_zeros = 1; }
-	d = (v / 10) % 10;
-	if (d || print_zeros) char_to_html('0' + d);
-	char_to_html('0' + (v % 10));
+	if (v < 256) {
+		itoa_html(v);
+		return;
+	}
+
+	/* Emit the leading group, then exactly two digits per remaining pair. */
+	uint16_t high = v / 100;
+	uint8_t low = v - high * 100;
+	if (high >= 100) {
+		uint8_t first = high / 100;
+		char_to_html('0' + first);
+		high -= first * 100;
+		char_to_html('0' + (uint8_t)high / 10);
+		char_to_html('0' + (uint8_t)high % 10);
+	} else {
+		itoa_html(high);
+	}
+	char_to_html('0' + low / 10);
+	char_to_html('0' + low % 10);
 }
 
 void str_code_to_html(__code const char *s)
 {
 	while (*s) char_to_html(*s++);
-}
-
-void json_add_array_string_item(__code const char *item) {
-	if (slen > 0 && outbuf[slen - 1] != '[')
-		char_to_html(',');
-	str_code_to_html(item);
-}
-
-void json_add_array_uint_item(uint8_t x) {
-	 if (slen > 0 && outbuf[slen - 1] != '[')
-        char_to_html(',');
-    itoa_html(x);
 }

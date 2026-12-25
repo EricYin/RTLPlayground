@@ -118,7 +118,7 @@ inline uint8_t is_separator(uint8_t c)
 
 void httpd_init(void) __banked
 {
-	config_upload = 0; // xdata is not zeroed by the startup code
+	config_upload = 0;
 	// Start listening to port 80
 	uip_listen(HTONS(80));
 #ifdef TELNET_CONSOLE
@@ -318,11 +318,13 @@ __xdata uint8_t *scan_header(__xdata uint8_t * __xdata p)
 	session = 0;
 	authenticated = 0;
 
-	while (!strstart(p, "\r\n\r\n")) {
+	while (*p != '\r' || !strstart(p, "\r\n\r\n")) {
 		dbg_char(*p);
 		if (!*p)
 			break;
 		p++;
+		if (*p != '\n')
+			continue;
 		if ((v = header_value(p, "\ncontent-type:")))
 			content_type = v;
 		else if ((v = header_value(p, "\ncontent-length:"))) {
@@ -459,6 +461,46 @@ __xdata struct {
 	uint16_t plen;
 } upload_settings;
 
+/* Stage a full page or the last partial page. Check the entire write
+ * against the image area before touching the sector. */
+static bool upload_page(__xdata uint16_t len)
+{
+	if (uptr > (uint32_t)FIRMWARE_UPLOAD_START * 2 - len) {
+		print_string("Upload runs past the image area! Aborting.\n");
+		slen = strtox(outbuf, "HTTP/1.1 400 Bad Request\r\nContent-Length: 30\r\n"
+			      "Content-Type: text/plain\r\n\r\n"
+			      "NO: upload exceeds image area\n");
+		return false;
+	}
+
+	if (len == FLASH_PAGE_SIZE && uptr % FLASH_SECTOR_SIZE == 0) {
+		flash_region.addr = uptr;
+		if (!flash_sector_erase_checked())
+			goto failed;
+	}
+	flash_region.addr = uptr;
+	flash_region.len = len;
+	if (!flash_write_bytes_checked(flash_buf))
+		goto failed;
+	uptr += len;
+	write_len -= len;
+	return true;
+failed:
+	send_flash_unavailable();
+	return false;
+}
+
+/* An image filling the staging area has no room for a terminator. */
+static bool upload_terminate(void)
+{
+	if (uptr >= (uint32_t)FIRMWARE_UPLOAD_START * 2)
+		return true;
+	flash_buf[0] = 0;
+	flash_region.addr = uptr;
+	flash_region.len = 1;
+	return flash_write_bytes_checked(flash_buf);
+}
+
 /*
  * Reads post data from the http stream and writes it into flash memory
  * Input: upload_settings, set by the caller
@@ -479,19 +521,12 @@ uint8_t stream_upload(void)
 		// Have we reached the end of the part?
 		if (!boundary[bindex]) {
 			s->tstate = TSTATE_NONE;
-			if (uptr + write_len > (uint32_t)FIRMWARE_UPLOAD_START * 2)
-				goto past_area;
 			dbg_string("len 2: "); dbg_short(write_len); dbg_char(' ');
-			if (write_len) {
-				flash_region.addr = uptr;
-				flash_region.len = write_len;
-				if (!flash_write_bytes_checked(flash_buf)) {
-					s->tstate = TSTATE_NONE;
-					send_flash_unavailable();
-					return 0;
-				}
-				uptr += write_len;
-				write_len = 0;
+			if (write_len && !upload_page(write_len))
+				return 0;
+			if (!upload_terminate()) {
+				send_flash_unavailable();
+				return 0;
 			}
 			if (verify_crc) {
 				dbg_string("CRC16: "); dbg_short(crc_final); dbg_char('\n');
@@ -512,21 +547,7 @@ uint8_t stream_upload(void)
 						"NO: checksum failed, not applied\n");
 				}
 			}
-			// Make sure there is a 0 at the end of the uploaded data
-			if (uptr < (uint32_t)FIRMWARE_UPLOAD_START * 2) {
-				flash_buf[0] = 0;
-				flash_region.addr = uptr;
-				flash_region.len = 1;
-				if (!flash_write_bytes_checked(flash_buf)) {
-					s->reset_pending = 0;
-					s->tstate = TSTATE_NONE;
-					send_flash_unavailable();
-					return 0;
-				}
-			}
-			if (upload_settings.bptr >= upload_settings.plen)
-				return 0;
-			return 1;
+			return upload_settings.bptr < upload_settings.plen;
 		}
 		if (upload_settings.p[upload_settings.bptr] == boundary[bindex]) {
 			if (!bindex)
@@ -544,39 +565,12 @@ uint8_t stream_upload(void)
 				flash_buf[write_len++] = upload_settings.p[upload_settings.bptr++];
 			}
 			if (write_len >= FLASH_PAGE_SIZE) {
-				/* The staged image spans FIRMWARE_UPLOAD_START to twice that,
-				 * the span check_and_flash_update_image() reads back. Nothing
-				 * else bounds uptr: a body whose closing boundary never arrives
-				 * keeps writing, and on a flash exactly this size the address
-				 * wraps onto the running image at zero. */
-				if (uptr >= (uint32_t)FIRMWARE_UPLOAD_START * 2) {
-past_area:
-					print_string("Upload runs past the image area! Aborting.\n");
-					slen = strtox(outbuf, "HTTP/1.1 400 Bad Request\r\nContent-Length: 30\r\n"
-						"Content-Type: text/plain\r\n\r\n"
-						"NO: upload exceeds image area\n");
-					s->tstate = TSTATE_NONE;
-					return 0;
-				}
 				dbg_string("len: "); dbg_short(write_len); dbg_char(' ');
 				dbg_string("CRC16: "); dbg_short(crc_value); dbg_char('\n');
-				if (uptr % FLASH_SECTOR_SIZE == 0) {
-					flash_region.addr = uptr;
-					if (!flash_sector_erase_checked()) {
-						s->tstate = TSTATE_NONE;
-						send_flash_unavailable();
-						return 0;
-					}
-				}
-				flash_region.addr = uptr;
-				flash_region.len = FLASH_PAGE_SIZE;
-				if (!flash_write_bytes_checked(flash_buf)) {
+				if (!upload_page(FLASH_PAGE_SIZE)) {
 					s->tstate = TSTATE_NONE;
-					send_flash_unavailable();
 					return 0;
 				}
-				uptr += FLASH_PAGE_SIZE;
-				write_len -= FLASH_PAGE_SIZE;
 
 				// Copy the remaining byte for the next page to the beginning of the buffer.
 				if (write_len > 0) {
@@ -767,32 +761,33 @@ static void post_body_continue(void)
  */
 static uint16_t request_header_take(void)
 {
-	uint16_t i;
+	__xdata uint8_t *dst = config_buf + pre_acc;
+	__xdata const uint8_t *src = uip_appdata;
 
-	for (i = 0; i < uip_len; i++) {
-		if (pre_acc + 1 >= CONFIG_UPLOAD_BUF) {
+	while (src < (__xdata uint8_t *)uip_appdata + uip_len) {
+		if (dst >= config_buf + CONFIG_UPLOAD_BUF - 1) {
 			uip_conn->appstate.tstate = TSTATE_NONE;
 			send_bad_request();
 			return 0xffff;
 		}
-		config_buf[pre_acc++] = ((__xdata uint8_t *)uip_appdata)[i];
-		config_buf[pre_acc] = NUL;
-		if (pre_acc >= 4
-		    && config_buf[pre_acc - 4] == '\r'
-		    && config_buf[pre_acc - 3] == '\n'
-		    && config_buf[pre_acc - 2] == '\r'
-		    && config_buf[pre_acc - 1] == '\n') {
+		uint8_t c = *src++;
+		*dst++ = c;
+		if (c == '\n' && dst >= config_buf + 4
+		    && dst[-2] == '\r' && dst[-3] == '\n' && dst[-4] == '\r') {
+			*dst = NUL;
+			pre_acc = dst - config_buf;
 			uip_conn->appstate.tstate = TSTATE_NONE;
-			return i + 1;
+			return src - (__xdata uint8_t *)uip_appdata;
 		}
 	}
 
+	pre_acc = dst - config_buf;
 	timer_set(&request_timer, REQUEST_TIMEOUT);
 	uip_conn->appstate.tstate = TSTATE_HEADER;
 	return 0;
 }
 
-void handle_post(uint16_t body_off)
+static void handle_post(__xdata uint16_t body_off)
 {
 	__xdata struct httpd_state * __xdata s = &(uip_conn->appstate);
 	__xdata uint8_t *p = uip_appdata;
@@ -950,6 +945,16 @@ static void complete_reset(__xdata struct httpd_state *s)
 	reset_chip();
 }
 
+static bool accept_upload_fragment(uint16_t len)
+{
+	if (config_upload)
+		return true;
+	if (len > max_upload)
+		return false;
+	max_upload -= len;
+	return true;
+}
+
 void httpd_appcall(void)
 {
 #ifdef TELNET_CONSOLE
@@ -1039,9 +1044,7 @@ void httpd_appcall(void)
 			complete_reset(s);
 		}
 	} else if (uip_newdata() && s->tstate == TSTATE_POST) {
-		if (config_upload || uip_len <= max_upload) {
-			if (!config_upload)
-				max_upload -= uip_len;
+		if (accept_upload_fragment(uip_len)) {
 			upload_settings.p = uip_appdata;
 			upload_settings.bptr = 0;
 			upload_settings.plen = uip_len;
