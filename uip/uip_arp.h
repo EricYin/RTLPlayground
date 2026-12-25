@@ -102,6 +102,10 @@ void uip_arp_dhcp_output(void) __banked;
    the Ethernet frame that should be transmitted. */
 void uip_arp_out(void) __banked;
 
+/* Test the next hop for a send from the primary address. On a miss,
+   still send to trigger ARP and keep the datagram for a later retry. */
+uint8_t uip_arp_has(__xdata u16_t * __xdata ipaddr) __banked;
+
 /* The uip_arp_timer() function should be called every ten seconds. It
    is responsible for flushing old entries in the ARP table. */
 void uip_arp_timer(void) __banked;

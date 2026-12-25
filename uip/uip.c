@@ -1349,8 +1349,16 @@ uip_process(u8_t flag) __banked
     UIP_LOG("tcp: bad checksum.");
     goto drop;
   }
-  
-  
+
+  /* Validate the entire header before looking up a connection or parsing SYN options. */
+  if(uip_len < UIP_IPTCPH_LEN) {
+    goto drop;
+  }
+  c = (BUF->tcpoffset >> 4) << 2;
+  if(c < UIP_TCPH_LEN || uip_len < UIP_IPH_LEN + c) {
+    goto drop;
+  }
+
   /* Demultiplex this segment. */
   /* First check any active connections. */
   for(uip_connr = &uip_conns[0]; uip_connr <= &uip_conns[UIP_CONNS - 1];
@@ -1522,19 +1530,9 @@ uip_process(u8_t flag) __banked
     dbg_char('f');
     goto drop;
   }
-  /* Calculated the length of the data, if the application has sent
-     any data to us. */
-  c = (BUF->tcpoffset >> 4) << 2;
-  /* Check that the indicated length of the TCP header is not too large
-     for the total packet length, or the subtraction below underflows
-     uip_len and uip_appdata reaches past uip_buf. */
-  if(uip_len < c + UIP_IPH_LEN) {
-    goto drop;
-  }
-  /* uip_len will contain the length of the actual TCP data. This is
-     calculated by subtracing the length of the TCP header (in
-     c) and the length of the IP header (20 bytes). */
-  uip_len = uip_len - c - UIP_IPH_LEN;
+  /* Incoming options move the payload, while replies use the base header. */
+  uip_len -= UIP_IPH_LEN + c;
+  uip_appdata = &uip_buf[UIP_LLH_LEN + UIP_IPH_LEN + c];
 
   /* First, check if the sequence number of the incoming packet is
      what we're expecting next. If not, we send out an ACK with the

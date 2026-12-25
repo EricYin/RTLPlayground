@@ -4,7 +4,7 @@ RTL8373-based 8×2.5G PoE + 1×10G SFP+ web-managed switch, sold as the
 **HORACO ZX-AFGW-SWTG218ANS-150**. This is the older revision of the board documented in
 [PCB-AFGW SWTG218ANS V2.0.2](PCB-AFGW-SWTG218ANS_V2.0.2_23308.md); units with
 this PCB ship with OEM firmware V100.x. It needs its own target because the LED
-wiring differs from V2.0.2.
+wiring and SFP+ detection pin differ from V2.0.2.
 
 > [!NOTE]
 > Searching for this switch: the label reads ZX-AFGW-SWTG218ANS-150. The V2.0.2
@@ -40,7 +40,9 @@ make MACHINE=HORACO_ZX_AFGW_SWTG218ANS_150
 ### What works
 
 - All eight RJ45 ports 2.5G, 1G, 100M
-- SFP+ port with a 10G module
+- SFP+ port with a 10G module. On the same PCB, [module detection](https://github.com/RTLPlayground/firmware/pull/1150)
+  reads low on GPIO30 with a DAC inserted and high with the cage empty.
+  GPIO38 stays low in both cases.
 - LEDs: green on 2.5G link/activity and amber on 1G/100M/10M link/activity per
   RJ45 port; blue on 10G and green on 2.5G/1G/100M on the SFP+ port; `SYS` LED
 

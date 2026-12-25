@@ -406,6 +406,12 @@
     "separate_sys_led": true
   },
   {
+    "machine": "NETCORE_GS9_PB_2122",
+    "friendly_name": "Netcore GS9 PB-2122",
+    "pcb": "PB_2122",
+    "separate_sys_led": true
+  },
+  {
     "machine": "NICGIGA_S25_0402_N",
     "friendly_name": "NICGIGA S25-0402-N",
     "pcb": "SR_S25G2206F_N_V1_2"

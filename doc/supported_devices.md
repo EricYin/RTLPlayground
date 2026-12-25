@@ -97,6 +97,7 @@ and firmware version.
 | MokerLink | 2G08110GSN | No | [PCB-SWTG018AS-A-V2.0.1_19649](devices/PCB-SWTG018AS-A-V2.0.1_19649.md) | 0.5M | 8 + 1 | `MOKERLINK_2G08110GSN` |
 | MokerLink | POE-2G080110GS | No | [2M-PCB51-ML-V1.1 (UNMANAGED)](devices/2M-PCB51-ML-V1.1.md) | 4M | 8 + 1 | `MOKERLINK_POE_2G080110GS` |
 | MokerLink | ZX-SWTGW218AS | Yes | [PCB-SWTG118AS-V2.0-16029](devices/PCB-SWTG118AS-V2.0-16029.md) | 2M | 8 + 1 | `MOKERLINK_ZX_SWTGW218AS` |
+| Netcore | GS9 PB-2122 | No | [PB-2122](devices/PB-2122.md) | 4M | 8 + 1 | `NETCORE_GS9_PB_2122` |
 | NICGIGA | S25-0402-N | No | [SR-S25G2206F-N-V1.2](devices/SR-S25G2206F-N-V1.2.md) | 2M | 4 + 2 | `NICGIGA_S25_0402_N` |
 | OEM | GRJ-4GT-2SX | Unknown | [GRJ-4GT-2SX](devices/GRJ-4GT-2SX.md) | — | 4 + 2 | `OEM_GRJ_4GT_2SX` |
 | OEM | SWTG018AS-A V2.0.1 | Unknown | [PCB-SWTG018AS-A-V2.0.1_19649](devices/PCB-SWTG018AS-A-V2.0.1_19649.md) | — | 8 + 1 | `OEM_SWTG018AS_A_V2_0_1` |

@@ -60,6 +60,7 @@
 
 
 #include "uip_arp.h"
+#include "stddef.h"
 
 #include "../rtl837x_common.h"
 
@@ -126,10 +127,8 @@ static __code const u16_t broadcast_ipaddr[2] = {0xffff,0xffff};
 
 static __xdata struct arp_entry arp_table[UIP_ARPTAB_SIZE];
 static __xdata u16_t ipaddr[2];
-static __xdata u8_t c;
 
 static __xdata u8_t arptime;
-static __xdata u8_t tmpage;
 
 #define BUF   ((__xdata struct arp_hdr_i *)&uip_buf[0])
 #define BUF_O ((__xdata struct arp_hdr_o *)&uip_buf[RTL_FRAME_DESC_SIZE])
@@ -174,56 +173,46 @@ uip_arp_timer(void) __banked
 
 }
 /*-----------------------------------------------------------------------------------*/
-static void
-uip_arp_update(__xdata u16_t * __xdata ipaddr, __xdata struct uip_eth_addr * __xdata ethaddr)
+static __xdata struct arp_entry *
+arp_lookup(__xdata u16_t *addr)
 {
-  uint8_t i;
-  /* Walk through the ARP mapping table and try to find an entry to
-     update. If none is found, the IP -> MAC address mapping is
-     inserted in the ARP table. */
-  for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
-    /* Only check those entries that are actually in use. */
-    if(arp_table[i].ipaddr[0] != 0 && arp_table[i].ipaddr[1] != 0) {
-      /* Check if the source IP address of the incoming packet matches
-         the IP address in this ARP table entry. */
-      if(ipaddr[0] == arp_table[i].ipaddr[0] && ipaddr[1] == arp_table[i].ipaddr[1]) {
-	/* An old entry found, update this and return. */
-	memcpy(arp_table[i].ethaddr.addr, ethaddr->addr, 6);
-	arp_table[i].time = arptime;
-
-	return;
+  /* Only the all-zero address marks a free slot. */
+  if(addr[0] | addr[1]) {
+    for(uint8_t i = 0; i < UIP_ARPTAB_SIZE; ++i) {
+      if(uip_ipaddr_cmpx(addr, arp_table[i].ipaddr)) {
+        return &arp_table[i];
       }
     }
   }
+  return NULL;
+}
 
-  /* If we get here, no existing ARP table entry was found, so we
-     create one. */
+static void
+uip_arp_update(__xdata u16_t * __xdata addr, __xdata struct uip_eth_addr * __xdata ethaddr)
+{
+  __xdata struct arp_entry *entry;
 
-  /* First, we try to find an unused entry in the ARP table. */
-  for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
-    if(arp_table[i].ipaddr[0] == 0 && arp_table[i].ipaddr[1] == 0)
-      break;
+  if(!(addr[0] | addr[1])) {
+    return;
   }
-
-  /* If no unused entry is found, we try to find the oldest entry and
-     throw it away. */
-  if(i == UIP_ARPTAB_SIZE) {
-    tmpage = 0;
-    c = 0;
-    for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
-      if((u8_t)(arptime - arp_table[i].time) > tmpage) {
-	tmpage = arptime - arp_table[i].time;
-	c = i;
+  entry = arp_lookup(addr);
+  if(!entry) {
+    /* Prefer a free slot, otherwise replace the oldest mapping. */
+    uint8_t oldest = 0;
+    for(uint8_t i = 0; i < UIP_ARPTAB_SIZE; ++i) {
+      if(!(arp_table[i].ipaddr[0] | arp_table[i].ipaddr[1])) {
+        oldest = i;
+        break;
+      }
+      if((u8_t)(arptime - arp_table[i].time) > (u8_t)(arptime - arp_table[oldest].time)) {
+        oldest = i;
       }
     }
-    i = c;
+    entry = &arp_table[oldest];
+    uip_ipaddr_copy(entry->ipaddr, addr);
   }
-
-  /* Now, i is the ARP table entry which we will fill with the new
-     information. */
-  memcpy(arp_table[i].ipaddr, ipaddr, 4);
-  memcpy(arp_table[i].ethaddr.addr, ethaddr->addr, 6);
-  arp_table[i].time = arptime;
+  memcpy(entry->ethaddr.addr, ethaddr->addr, 6);
+  entry->time = arptime;
 }
 /*-----------------------------------------------------------------------------------*/
 /**
@@ -349,81 +338,42 @@ void uip_arp_dhcp_output(void) __banked
   uip_len += sizeof(struct uip_eth_hdr);
 }
 /*-----------------------------------------------------------------------------------*/
-/**
- * Prepend Ethernet header to an outbound IP packet and see if we need
- * to send out an ARP request.
- *
- * This function should be called before sending out an IP packet. The
- * function checks the destination IP address of the IP packet to see
- * what Ethernet MAC address that should be used as a destination MAC
- * address on the Ethernet.
- *
- * If the destination IP address is in the local network (determined
- * by logical ANDing of netmask and our IP address), the function
- * checks the ARP cache to see if an entry for the destination IP
- * address is found. If so, an Ethernet header is prepended and the
- * function returns. If no ARP cache entry is found for the
- * destination IP address, the packet in the uip_buf[] is replaced by
- * an ARP request packet for the IP address. The IP packet is dropped
- * and it is assumed that they higher level protocols (e.g., TCP)
- * eventually will retransmit the dropped packet.
- *
- * If the destination IP address is not on the local network, the IP
- * address of the default router is used instead.
- *
- * When the function returns, a packet is present in the uip_buf[]
- * buffer, and the length of the packet is in the global variable
- * uip_len.
- */
-/*-----------------------------------------------------------------------------------*/
+/* The secondary management address is link-local. For primary traffic
+   use the gateway only when one is configured and the peer is off-link. */
+static __xdata u16_t *
+arp_target(__xdata u16_t *dest)
+{
+  if((uip_draddr[0] | uip_draddr[1]) &&
+     !uip_ipaddr_maskcmp(dest, uip_hostaddr, uip_netmask)) {
+    return uip_draddr;
+  }
+  return dest;
+}
+
+uint8_t
+uip_arp_has(__xdata u16_t * __xdata dest) __banked
+{
+  return uip_ipaddr_cmpc(dest, broadcast_ipaddr) || arp_lookup(arp_target(dest)) != NULL;
+}
+
 void
 uip_arp_out(void) __banked
 {
-  __xdata struct arp_entry *tabptr;
-  uint8_t i;
-  __xdata uint8_t secondary = uip_secondary_matches(IPBUF->srcipaddr);
-
-  /* Find the destination IP address in the ARP table and construct
-     the Ethernet header. If the destination IP addres isn't on the
-     local network, we use the default router's IP address instead.
-
-     If not ARP table entry is found, we overwrite the original IP
-     packet with an ARP request for the IP address. */
-
-  /* First check if destination is a local broadcast. */
   if(uip_ipaddr_cmpc(IPBUF->destipaddr, broadcast_ipaddr)) {
     memcpyc(IPBUF->ethhdr.dest.addr, broadcast_ethaddr.addr, 6);
   } else {
-    /* Check if the destination address is on the local network. */
-    if(secondary) {
-      uip_ipaddr_copy(ipaddr, IPBUF->destipaddr);
-    } else if(!uip_ipaddr_maskcmp(IPBUF->destipaddr, uip_hostaddr, uip_netmask)) {
-      /* Destination address was not on the local network, so we need to
-	 use the default router's IP address instead of the destination
-	 address when determining the MAC address. */
-      uip_ipaddr_copy(ipaddr, uip_draddr);
-    } else {
-      /* Else, we use the destination IP address. */
-      uip_ipaddr_copy(ipaddr, IPBUF->destipaddr);
-    }
+    __xdata uint8_t secondary = uip_secondary_matches(IPBUF->srcipaddr);
+    __xdata u16_t *target = secondary ? IPBUF->destipaddr : arp_target(IPBUF->destipaddr);
+    __xdata struct arp_entry *entry = arp_lookup(target);
 
-    for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
-      tabptr = &arp_table[i];
-      if(uip_ipaddr_cmpx(ipaddr, tabptr->ipaddr)) {
-	break;
-      }
-    }
-
-    if(i == UIP_ARPTAB_SIZE) {
-      /* The destination address was not in our ARP table, so we
-	 overwrite the IP packet with an ARP request. */
-
+    if(!entry) {
+      /* Save the target before the ARP fields overwrite the IP header. */
+      uip_ipaddr_copy(BUF_O->dipaddr, target);
       memset(BUF_O->ethhdr.dest.addr, 0xff, 6);
       memset(BUF_O->dhwaddr.addr, 0x00, 6);
       memcpy(BUF_O->ethhdr.src.addr, uip_ethaddr.addr, 6);
       memcpy(BUF_O->shwaddr.addr, uip_ethaddr.addr, 6);
-    
-      uip_ipaddr_copy(BUF_O->dipaddr, ipaddr);
+
       if(secondary)
         uip_ipaddr_copy(BUF_O->sipaddr, uip_secondary_addr);
       else
@@ -442,7 +392,7 @@ uip_arp_out(void) __banked
     }
 
     /* Build an ethernet header. */
-    memcpy(IPBUF->ethhdr.dest.addr, tabptr->ethaddr.addr, 6);
+    memcpy(IPBUF->ethhdr.dest.addr, entry->ethaddr.addr, 6);
   }
   memcpy(IPBUF->ethhdr.src.addr, uip_ethaddr.addr, 6);
   

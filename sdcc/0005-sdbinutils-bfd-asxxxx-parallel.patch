@@ -1,0 +1,24 @@
+From: IvanTheGeek <7623933+IvanTheGeek@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 14:12:25 -0500
+Subject: [PATCH] sdcc: order asxxxx.lo after the generated BFD headers
+
+Wait for bfd.h before compiling asxxxx.lo in parallel builds. Apply the
+same dependency to the shipped Makefile.in and its Automake source.
+https://sourceforge.net/p/sdcc/bugs/4366/
+
+Merged from: 34abcce83610d9bc30ec85039ef008e765890e25 sdcc: fix the bfd.h race in parallel builds
+
+Signed-off-by: ViKing <viking.yfy@qq.com>
+
+--- support/sdbinutils/bfd/Makefile.am
++++ support/sdbinutils/bfd/Makefile.am
+@@ -742 +742,2 @@
+- $(OPTIONAL_BACKENDS): $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
++ $(OPTIONAL_BACKENDS) \
++ asxxxx.lo: $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
+--- support/sdbinutils/bfd/Makefile.in
++++ support/sdbinutils/bfd/Makefile.in
+@@ -2697 +2697,2 @@
+- $(OPTIONAL_BACKENDS): $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
++ $(OPTIONAL_BACKENDS) \
++ asxxxx.lo: $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
