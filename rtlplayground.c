@@ -806,23 +806,6 @@ void get_random_32(void)
 }
 
 
-/* Read flash using the MMIO capabilities of the DW8051 core
- * Bank is < 0x3f and is the MSB
- * addr gives the address in the bank
- * Note that the address in the flash memory is not simply 0xbbaddr, because
- * the size of a bank is merely 0xc000.
- */
-uint8_t read_flash(uint8_t bank, __code const uint8_t *addr)
-{
-	uint8_t v;
-	uint8_t current_bank = PSBANK;
-
-	PSBANK = bank;
-	v = *addr;
-	PSBANK = current_bank;
-	return v;
-}
-
 /*
  * Read a SerDes register in the SoC
  * Input must be: sds_id = 0/1, page < 128,  reg <= 0xff
@@ -948,34 +931,6 @@ void print_phys_port(uint8_t port)
 	}
 }
 
-
-/*
-// TODO: This uses 2 DSEG bytes and is not used!
-void print_sds_reg(uint8_t sds_id, uint8_t page, uint8_t reg)
-{
-	sds_read(sds_id, page, reg);
-	print_phy_data();
-}
-*/
-
-char cmp_4(__xdata uint8_t a[], __xdata uint8_t b[])
-{
-	for (uint8_t i = 0; i < 4; i++) {
-		if (a[i] == b[i])
-			continue;
-		if (a[i] < b[i])
-			return -1;
-		else
-			return 1;
-	}
-	return 0;
-}
-
-void cpy_4(__xdata uint8_t dest[], __xdata uint8_t source[])
-{
-	for (uint8_t i = 0; i < 4; i++)
-		dest[i] = source[i];
-}
 
 // Delay for given number of ticks without doing housekeeping
 void delay(uint16_t t)
@@ -1189,25 +1144,20 @@ bool gpio_pin_test(uint8_t pin)
 
 bool flash_default_config(void)
 {
-	__xdata uint32_t source = DEFAULT_CONFIG_START;
-	__xdata uint32_t dest = CONFIG_START;
-
+	_Static_assert(CONFIG_LEN % FLASH_BUF_SIZE == 0, "whole flash buffers");
 	flash_region.addr = CONFIG_START;
 	if (!flash_sector_erase_checked())
 		return false;
 
-	for (uint8_t i = 0; i < 8; i++) // 8 * 512 Byte = 4 kByte (1 sector)
-	{
-		flash_region.addr = source;
+	for (uint16_t offset = 0; offset < CONFIG_LEN; offset += FLASH_BUF_SIZE) {
+		flash_region.addr = DEFAULT_CONFIG_START + offset;
 		flash_region.len = FLASH_BUF_SIZE;
 		if (!flash_read_bulk_checked(flash_buf))
 			return false;
-		flash_region.addr = dest;
+		flash_region.addr = CONFIG_START + offset;
 		flash_region.len = FLASH_BUF_SIZE;
 		if (!flash_write_bytes_checked(flash_buf))
 			return false;
-		dest += FLASH_BUF_SIZE;
-		source += FLASH_BUF_SIZE;
 	}
 
 	print_string("Written default config to flash\n");
@@ -1262,7 +1212,7 @@ void check_links(void)
 	__xdata uint8_t change_sds[2] = { SDS_OFF, SDS_OFF };
 
 	reg_read_m(RTL837X_REG_LINKS);
-	if (cmp_4(sfr_data, linkbits_last) || (linkbits_p89 != linkbits_last_p89)) {
+	if (memcmp(sfr_data, linkbits_last, sizeof(linkbits_last)) || (linkbits_p89 != linkbits_last_p89)) {
 		print_string("\n<new link: ");
 		print_byte(linkbits_p89); print_byte(sfr_data[0]); print_byte(sfr_data[1]);
 		print_byte(sfr_data[2]); print_byte(sfr_data[3]);
@@ -1317,7 +1267,7 @@ void check_links(void)
 				write_char('\n');
 			}
 		}
-		cpy_4(linkbits_last, sfr_data);
+		memcpy(linkbits_last, sfr_data, sizeof(linkbits_last));
 		linkbits_last_p89 = linkbits_p89;
 
 		for (uint8_t sds = 0; sds < 2; sds++) {
