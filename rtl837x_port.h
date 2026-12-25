@@ -48,6 +48,8 @@ uint16_t port_link_mask(void) __banked;
 bool port_l2_mac_on_port(uint8_t port, __xdata uint8_t *mac) __banked;
 void port_stats_print(void) __banked;
 void port_media_show(uint8_t port) __banked;
+void vlan_clear_cache(void) __banked;
+uint16_t vlan_next_configured(uint16_t start) __banked;
 int8_t vlan_get(uint16_t vlan) __banked;
 int8_t vlan_get_configured(__xdata uint16_t vlan) __banked;
 bool vlan_cpu_update(__xdata uint16_t vlan, __xdata bool join) __banked;

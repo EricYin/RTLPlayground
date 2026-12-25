@@ -1891,6 +1891,8 @@ void parse_regset(void)
 	print_string("REGSET: ");
 	print_short(reg);
 
+	if (reg == RTL837X_TBL_CTRL)
+		vlan_clear_cache();
 	reg_write_m(reg);
 
 	print_string(": VAL: ");

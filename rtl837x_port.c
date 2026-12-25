@@ -35,13 +35,10 @@ __xdata struct vlan_settings vlan_settings;
 
 #define VLAN_TABLE_SIZE 4095
 #define VLAN_BITMAP_SIZE ((VLAN_TABLE_SIZE + 7) / 8)
-/* Cache configured 802.1X membership relative to the first wired MAC.
- * Only a full nine-port board needs the extra bit per VID. */
+/* One bit per wired MAC and VID. Keep a separate index so a guest
+ * transition can skip groups with no configured members. */
 #define VLAN_PORT_COUNT (MACHINE_MAX_PORT - MACHINE_MIN_PORT + 1)
-static __xdata uint8_t vlan_members_low[VLAN_TABLE_SIZE];
-#if VLAN_PORT_COUNT > 8
-static __xdata uint8_t vlan_members_high[VLAN_BITMAP_SIZE];
-#endif
+static __xdata uint8_t vlan_members[VLAN_BITMAP_SIZE][VLAN_PORT_COUNT];
 static __xdata uint8_t vlan_members_used[VLAN_BITMAP_SIZE];
 static __code const uint8_t vlan_vid_bit[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 static __xdata uint16_t guest_ports;
@@ -55,32 +52,49 @@ static void vlan_remember_members(__xdata uint16_t vlan, __xdata uint16_t member
 
 	group = vlan >> 3;
 	bit = vlan_vid_bit[vlan & 7];
-	vlan_members_low[vlan] = members >> MACHINE_MIN_PORT;
-#if VLAN_PORT_COUNT > 8
-	if (members & 0x100)
-		vlan_members_high[group] |= bit;
-	else
-		vlan_members_high[group] &= ~bit;
-#endif
 	if (members)
 		vlan_members_used[group] |= bit;
 	else
 		vlan_members_used[group] &= ~bit;
+
+	__xdata uint8_t *row = vlan_members[group];
+	members >>= MACHINE_MIN_PORT;
+	for (uint8_t i = VLAN_PORT_COUNT; i; i--, row++, members >>= 1) {
+		if (members & 1)
+			*row |= bit;
+		else
+			*row &= ~bit;
+	}
 }
 
 static uint16_t vlan_saved_members(uint16_t vlan)
 {
-	uint16_t members = (uint16_t)vlan_members_low[vlan] << MACHINE_MIN_PORT;
-#if VLAN_PORT_COUNT > 8
-	if (vlan_members_high[vlan >> 3] & vlan_vid_bit[vlan & 7])
-		members |= 0x100;
-#endif
-	return members;
+	__xdata const uint8_t *row = vlan_members[vlan >> 3];
+	__xdata uint8_t bit = vlan_vid_bit[vlan & 7];
+	uint16_t members = 0;
+	for (uint8_t i = VLAN_PORT_COUNT; i; i--) {
+		members <<= 1;
+		if (row[i - 1] & bit)
+			members |= 1;
+	}
+	return members << MACHINE_MIN_PORT;
+}
+
+/* Only skip blocks proven empty by a complete hardware scan. A valid
+ * VLAN may have no members, so the 802.1X index cannot serve this role. */
+#define VLAN_BLOCK_SIZE 32
+static __xdata uint8_t vlan_empty[(VLAN_TABLE_SIZE + VLAN_BLOCK_SIZE - 1) / VLAN_BLOCK_SIZE];
+
+void vlan_clear_cache(void) __banked
+{
+	memset(vlan_empty, 0, sizeof(vlan_empty));
 }
 
 /* The caller has checked the engine and populated DATA_IN_A. */
 static bool vlan_write(uint16_t vid)
 {
+	/* Even a timed-out write may complete after we return. */
+	vlan_empty[vid / VLAN_BLOCK_SIZE] = 0;
 	REG_WRITE(RTL837X_TBL_CTRL, vid >> 8, vid, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
 	return port_table_ready();
 }
@@ -260,12 +274,34 @@ int8_t vlan_get_configured(__xdata uint16_t vlan) __banked
 {
 	if (vlan_get(vlan) < 0)
 		return -1;
-	if (guest_ports && vlan != guest_vid) {
+	if (guest_ports && vlan != guest_vid && (sfr_data[0] & 0x02)) {
 		uint16_t restore = vlan_saved_members(vlan) & guest_ports;
 		sfr_data[3] |= (uint8_t)restore;
 		sfr_data[2] |= restore >> 8;
 	}
 	return 0;
+}
+
+/* Return the next configured entry in sfr_data, 0 on a table timeout,
+ * or VLAN_TABLE_SIZE at the end. Never cache a partial block. */
+uint16_t vlan_next_configured(uint16_t start) __banked
+{
+	uint16_t vid = start;
+
+	while (vid < VLAN_TABLE_SIZE) {
+		if (!(vid % VLAN_BLOCK_SIZE) && vlan_empty[vid / VLAN_BLOCK_SIZE]) {
+			vid += VLAN_BLOCK_SIZE;
+			continue;
+		}
+		if (vlan_get_configured(vid) < 0)
+			return 0;
+		if (sfr_data[0] & 0x02)
+			return vid;
+		vid++;
+		if (!(vid % VLAN_BLOCK_SIZE) && vid - start >= VLAN_BLOCK_SIZE)
+			vlan_empty[vid / VLAN_BLOCK_SIZE - 1] = 1;
+	}
+	return VLAN_TABLE_SIZE;
 }
 
 static void port_guest_direction(__xdata uint16_t clear, __xdata uint16_t set)

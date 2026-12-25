@@ -1357,13 +1357,11 @@ void send_vlanlist(uint16_t start)
 	}
 	str_code_to_html("]," JSONQUOTE("vlan") ":[");
 
-	for (i = start; i < 4095; i++) {
-		if (vlan_get_configured(i) < 0) {
+	for (i = vlan_next_configured(start); i < 4095; i = vlan_next_configured(i + 1)) {
+		if (!i) {
 			table_unavailable();
 			return;
 		}
-		if (!(sfr_data[0] & 0x02)) /* bit 1: VLAN table entry valid */
-			continue;
 
 		/* A name can fill most of a command. Allow another 104 bytes
 		 * for the object, nine single-digit members and the cursor. */
