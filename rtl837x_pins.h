@@ -94,6 +94,9 @@ void gpio_output(uint8_t pin, __xdata bool initial_val) __banked;
  */
 void gpio_set_pull_mode(uint8_t pin, uint8_t mode) __banked __reentrant;
 
+// Read 1–16 bytes into I2C_OUT, or write one byte from I2C_OUT when len is zero.
+bool i2c_transfer(uint8_t bus, uint8_t dev, uint8_t reg, uint8_t len) __banked __reentrant;
+
 /* Write the machine's power-up values to the I2C GPIO expander */
 bool gpio_exp_setup(void) __banked;
 
