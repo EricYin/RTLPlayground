@@ -179,6 +179,15 @@ var LANG = {
         p_adv: "Advertised capabilities",
         pt_title: "Port configuration",
         pt_conn: "Learned MACs",
+        poe_unavailable: "Unavailable",
+        poe_class: "Class",
+        poe_priority: "PoE priority",
+        poe_high: "High",
+        poe_medium: "Medium",
+        poe_low: "Low",
+        poe_shed: "Off (power limit)",
+        poe_wait: "Waiting for PD",
+        poe_note: "Over budget, low-priority ports switch off first. Ties start with the highest port number. Turn ports back on here.",
         pt_speed: "Speed",
         pt_mtu: "MTU",
         pt_sfp_note: "Use Save to flash to keep SFP speed after reboot.",
@@ -709,6 +718,15 @@ var LANG = {
         p_adv: "通告能力",
         pt_title: "端口配置",
         pt_conn: "已学习 MAC 数",
+        poe_unavailable: "不可用",
+        poe_class: "等级",
+        poe_priority: "PoE 优先级",
+        poe_high: "高",
+        poe_medium: "中",
+        poe_low: "低",
+        poe_shed: "超出功率上限，已断电",
+        poe_wait: "等待受电设备",
+        poe_note: "PoE 总功率超限时优先断开低优先级端口。同级先断开编号较大的端口。请在此手动恢复供电。",
         pt_speed: "速率",
         pt_mtu: "MTU",
         pt_sfp_note: "点击「保存到 Flash」可在重启后保留 SFP 速率。",
@@ -1356,6 +1374,7 @@ commands: [
     /^netmask\s+(\d{1,3}\.){3}\d{1,3}$/,
     /^syslog\s+(on|off)$/,
     /^poe\s+port\s+[1-8]\s+(on|off)$/,
+    /^poe\s+priority\s+[1-8]\s+(high|medium|low)$/,
     /^syslog\s+ip\s+(\d{1,3}\.){3}\d{1,3}$/,
     /^syslog\s+port\s+\d{1,5}$/,
     /^session\s+\d{1,5}$/,
@@ -1415,6 +1434,7 @@ commands: [
     /^dhcpd\s+(on|off|pool\s+\d{1,3}\s+\d{1,3}|settings\s+[0-9a-f]+)$/i,
 ],
 overwrite: [
+    /^poe\s+priority\s+[1-8]\b/,
     /^dhcpd\s+pool\b/, /^dhcpd\s+settings\b/,
     /^ip2\b/, /^mac\b/, /^led\s+ports\b/,
     /^snmp\s+(manager|community)\b/, /^dot1x\s+(guest|server|secret)\b/,
@@ -2239,6 +2259,7 @@ function dashStatus() {
         S.ports.forEach(function(p) {
             var tr = tb.insertRow();
             for (var c = 0; c < 9; c++) tr.insertCell().className = c >= 3 ? "num" : "";
+            tr.insertCell().hidden = true;
             tr.insertCell().appendChild(h("button", {
                 class: "ctl",
                 text: t("st_details"),
@@ -2266,11 +2287,14 @@ tabHooks.dash = {
         dashStatus();
         startClock();
         Promise.allSettled([pollInfo(), pollStatus()]).then(function() {
-            if (curTab === "dash") return dashLoadVlans();
+            if (curTab !== "dash") return;
+            if (S.info.poe) poePoller.start();
+            return dashLoadVlans();
         }).catch(function() {});
     },
     leave: function() {
         stopClock();
+        poePoller.stop();
         if (ctrPoll) closeModal();
     },
     status: dashStatus,
@@ -2381,6 +2405,9 @@ function buildPorts() {
         poeCell.id = "ppoe" + i;
         poeCell.className = "poe-field";
         poeCell.hidden = true;
+        var priority = tr.insertCell();
+        priority.id = "pprio" + i;
+        priority.hidden = true;
         tr.insertCell().appendChild(h("button", {
             class: "ctl",
             text: t("c_apply"),
@@ -2392,39 +2419,88 @@ function buildPorts() {
     });
 }
 
-async function loadPoePorts() {
-    if (!S.info.poe || curTab !== "ports") return;
-    $("pt-poe").hidden = false;
-    var states = await getJSON("/poe.json").catch(function() { return []; });
-    S.ports.forEach(function(port) {
-        var cell = $("ppoe" + (port.port - 1));
-        if (!cell) return;
-        cell.hidden = false;
-        var state = states.find(function(item) { return item.port === port.port; });
-        if (!state || typeof state.admin !== "boolean") {
-            cell.textContent = "–";
-            return;
-        }
-        var input = h("input", {
-            type: "checkbox",
-            "aria-label": t("c_port") + " " + port.port + " PoE",
-            onchange: async function() {
-                this.disabled = true;
-                try {
-                    await postCmd("poe port " + port.port + (this.checked ? " on" : " off"));
-                } catch (error) {
-                    this.checked = state.admin;
-                } finally {
-                    this.disabled = false;
-                }
-                await loadPoePorts();
+var POE_LEVELS = ["high", "medium", "low"];
+
+function poeText(state) {
+    if (!state) return "–";
+    if (typeof state.admin !== "boolean") return t("poe_unavailable");
+    if (state.shed) return t("poe_shed");
+    if (!state.on) return t(state.admin ? "poe_wait" : "c_off");
+    return (state.v * state.ma / 1000).toFixed(1) + " W" +
+        (state.class === 255 ? "" : " · " + t("poe_class") + " " + state.class);
+}
+
+async function changePoe(control, command) {
+    control.disabled = true;
+    try {
+        await postCmd("poe " + command);
+    } catch (error) {
+        if (control.type === "checkbox") control.checked = !control.checked;
+        else control.value = control.dataset.applied;
+    } finally {
+        control.disabled = false;
+        poePoller.tick();
+    }
+}
+
+function renderPoePort(port, state, hasPriority) {
+    var cell = $("ppoe" + (port - 1)), priority = $("pprio" + (port - 1));
+    if (!cell) return;
+    cell.hidden = false;
+    priority.hidden = !hasPriority;
+    if (!state || typeof state.admin !== "boolean") {
+        cell.textContent = priority.textContent = state ? t("poe_unavailable") : "–";
+        return;
+    }
+    var label = t("c_port") + " " + port + " ";
+    var toggle = cell.querySelector("input");
+    if (!toggle) {
+        toggle = h("input", {
+            type: "checkbox", "aria-label": label + "PoE",
+            onchange: function() {
+                changePoe(this, "port " + port + (this.checked ? " on" : " off"));
             }
         });
-        input.checked = state.admin;
-        cell.replaceChildren(h("label", {class: "switch"}, [input, h("i")]));
-        if (state.on) cell.append((state.v * state.ma / 1000).toFixed(1) + " W");
-    });
+        cell.replaceChildren(h("label", {class: "switch"}, [toggle, h("i")]), h("span"));
+    }
+    if (!toggle.disabled) toggle.checked = state.admin;
+    cell.lastChild.textContent = state.on || state.shed ? poeText(state) : "";
+    if (!hasPriority) return;
+    var select = priority.querySelector("select");
+    if (!select) {
+        select = h("select", {
+            class: "in", "aria-label": label + t("poe_priority"),
+            onchange: function() {
+                changePoe(this, "priority " + port + " " + this.value);
+            }
+        }, POE_LEVELS.map(function(level) {
+            return h("option", {value: level, text: t("poe_" + level)});
+        }));
+        priority.replaceChildren(select);
+    }
+    select.dataset.applied = POE_LEVELS[state.prio];
+    if (!select.disabled && document.activeElement !== select) select.value = select.dataset.applied;
 }
+
+var poePoller = new Poller(function() {
+    var dash = curTab === "dash";
+    return tabLoad(curTab, "/poe.json", function(states) {
+        var hasPriority = states.some(function(s) { return s.prio != null; });
+        if (dash) $("dash-poe").hidden = false;
+        else {
+            $("pt-poe").hidden = false;
+            $("pt-prio").hidden = $("poe-note").hidden = !hasPriority;
+        }
+        S.ports.forEach(function(p, i) {
+            var state = states.find(function(s) { return s.port === p.port; });
+            if (dash) {
+                var cell = $("traffic").tBodies[0].rows[i].cells[9];
+                cell.hidden = false;
+                cell.textContent = poeText(state);
+            } else renderPoePort(p.port, state, hasPriority);
+        });
+    });
+});
 
 function portsStatus() {
     buildPorts();
@@ -2490,12 +2566,15 @@ tabHooks.ports = {
         needPorts(function() {
             portsStatus();
             var info = S.info.sw_ver ? Promise.resolve() : pollInfo();
-            info.then(loadPoePorts).catch(function() {});
+            info.then(function() {
+                if (curTab === "ports" && S.info.poe) poePoller.start();
+            }).catch(function() {});
         });
         eeePoller.start();
     },
     leave: function() {
         eeePoller.stop();
+        poePoller.stop();
     },
     status: portsStatus,
 };

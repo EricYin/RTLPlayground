@@ -478,7 +478,7 @@ applyTheme();
             <th data-i18n="c_port">Port</th><th data-i18n="c_link">Link</th><th>VLAN ID</th>
             <th class="num" data-i18n="d_tx_rate">TX rate</th><th class="num" data-i18n="st_txg">TX good</th><th class="num" data-i18n="st_txb">TX errors</th>
             <th class="num" data-i18n="d_rx_rate">RX rate</th><th class="num" data-i18n="st_rxg">RX good</th><th class="num" data-i18n="st_rxb">RX errors</th>
-            <th data-i18n="st_details">Details</th>
+            <th id="dash-poe" hidden>PoE</th><th data-i18n="st_details">Details</th>
           </tr></thead>
           <tbody></tbody></table></div>
       </div>
@@ -487,8 +487,9 @@ applyTheme();
     <section class="tab" id="tab-ports">
       <div class="card"><h2 data-i18n="pt_title">Port configuration</h2>
         <div class="scrollx"><table class="t with-actions match-control-width" id="ptable">
-          <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="c_name">Name</th><th data-i18n="c_link">Link</th><th data-i18n="pt_conn">Devices learned</th><th data-i18n="pt_speed">Speed</th><th data-i18n="pt_mtu">MTU</th><th id="pt-poe" hidden scope="col">PoE</th><th data-i18n="c_controls">Controls</th></tr></thead>
+          <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_enabled">Enabled</th><th data-i18n="c_name">Name</th><th data-i18n="c_link">Link</th><th data-i18n="pt_conn">Devices learned</th><th data-i18n="pt_speed">Speed</th><th data-i18n="pt_mtu">MTU</th><th id="pt-poe" hidden scope="col">PoE</th><th id="pt-prio" hidden data-i18n="poe_priority">PoE priority</th><th data-i18n="c_controls">Controls</th></tr></thead>
           <tbody></tbody></table></div>
+        <p class="small mut" id="poe-note" hidden data-i18n="poe_note"></p>
         <p class="small mut" data-i18n="pt_sfp_note">Use Save to flash to keep SFP speed after reboot.</p>
       </div>
       <div class="card" id="eee-panel"><h2 data-i18n="e_title">Energy Efficient Ethernet</h2>
