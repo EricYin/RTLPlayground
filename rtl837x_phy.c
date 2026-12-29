@@ -135,22 +135,16 @@ static bool rtl8224_sds_write(uint16_t sds_cmd, __xdata uint16_t value)
 
 bool rtl8224_phy_enable(void) __banked
 {
-	uint16_t pval;
-
-	// p001e.0a90:00f3 R02f8-000000f3 R02f4-000000fc P000001.1e000a90:00fc
-	print_string("\r\nrtl8224_phy_enable called\r\n");
-	if (!rtl8224_read_reg_u16(RTL837X_CFG_PHY_MDI_REVERSE))
-		return false;
-	pval = SFR_DATA_U16;
-
-	// PHY Initialization:
-	REG_WRITE(0x2f8, 0, 0, pval >> 8, pval);
-	pval &= 0xfff0;
-	pval |= MDI_CFG_VALUE(machine.rtl8224_mdi_cfg);
-	REG_WRITE(0x2f4, 0, 0, pval >> 8, pval);
-
-	if (!rtl8224_write_reg_u16(RTL837X_CFG_PHY_MDI_REVERSE, pval))
-		return false;
+	if (machine.rtl8224_mdi_cfg != MDI_CFG_KEEP_RESET) {
+		if (!rtl8224_read_reg_u16(RTL837X_CFG_PHY_MDI_REVERSE))
+			return false;
+		uint16_t pval = SFR_DATA_U16;
+		REG_WRITE(0x2f8, 0, 0, pval >> 8, pval);
+		pval = (pval & 0xfff0) | MDI_CFG_VALUE(machine.rtl8224_mdi_cfg);
+		REG_WRITE(0x2f4, 0, 0, pval >> 8, pval);
+		if (!rtl8224_write_reg_u16(RTL837X_CFG_PHY_MDI_REVERSE, pval))
+			return false;
+	}
 	delay(50);
 
 	if (machine_detected.isN) {

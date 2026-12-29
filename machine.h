@@ -202,7 +202,7 @@ struct machine {
 	// Internal PHY MDI polarity. Use MDI_CFG(), MDI_CFG_KEEP_RESET, or zero
 	// for the legacy setting.
 	uint8_t mdi_cfg;
-	// External RTL8224 pair polarity. Use MDI_CFG() or zero for MDI_DEFAULT.
+	// External RTL8224 pair polarity, independent of the internal PHYs.
 	uint8_t rtl8224_mdi_cfg;
 	uint8_t sds_flags[2];
 	struct gpio_exp gpio_exp;

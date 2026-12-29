@@ -88,6 +88,7 @@ and firmware version.
 | Mercury | SE106P | Unknown | [2088500677](devices/2088500677.md) | 4M | 5 + 1 | `MERCURY_SE106P` |
 | Mercury | SE106P Pro | Yes | [2088501834](devices/2088501834.md) | 4M | 5 + 1 | `MERCURY_SE106P_PRO` |
 | Mercury | SE109 Pro V1.0 | Unknown | [2088500906](devices/2088500906.md) | 4M | 8 + 1 | `MERCURY_SE109_PRO_V1_0` |
+| Mercury | SE109P Pro | Yes | [2088501109](devices/2088501109.md) | 4M | 8 + 1 | `MERCURY_SE109P_PRO` |
 | MERCUSYS | MS108GS-M2 | No | [2030501262](devices/2030501262.md) | 2M | 8 + 0 | `MERCUSYS_MS108GS_M2` |
 | MiMC | D4S2TX(P) | No | [PCB-K0402W-V3.0](devices/PCB-K0402W-V3.0.md) | — | 4 + 2 | `MIMC_D4S2TX_P` |
 | MiMC | D8S1TX | No | [PCB-K0801W-V2.0](devices/PCB-K0801W-V2.0.md) | — | 8 + 1 | `MIMC_D8S1TX` |
