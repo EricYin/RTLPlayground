@@ -336,6 +336,9 @@ void setup_i2c(void) __banked
 		i2c_pin_mux(machine.gpio_exp.i2c);
 	}
 	reg_write_m(RTL837X_PIN_MUX_1);
+#ifdef POE_IP808AR
+	REG_SET(RTL837X_REG_I2C_MST_IF_CTRL, ip808ar.master_ctrl);
+#endif
 
 	if (machine.gpio_exp.addr)
 		if (!gpio_exp_setup())

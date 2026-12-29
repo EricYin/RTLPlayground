@@ -12,6 +12,7 @@ struct ip808ar_config {
 	uint8_t hold, pulse;
 	uint8_t led, max_led;
 	uint16_t budget_w;
+	uint16_t master_ctrl;
 };
 
 extern __code const struct ip808ar_config ip808ar;

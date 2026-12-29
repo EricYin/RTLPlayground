@@ -11,6 +11,7 @@ __code const struct ip808ar_config ip808ar = {
 	.led = GPIO_EXP(0),
 	.max_led = GPIO_EXP(12),
 	.budget_w = 116,
+	.master_ctrl = 0x3cf, // Factory I2C master setting for the isolated PSE bus.
 };
 #endif
 
