@@ -6,7 +6,24 @@
 
 #define POE_PORT_COUNT 8
 
+#ifdef POE_IP808AR
+struct ip808ar_config {
+	uint8_t i2c, addr;
+	uint8_t hold, pulse;
+	uint8_t led, max_led;
+	uint16_t budget_w;
+};
+
+extern __code const struct ip808ar_config ip808ar;
+enum poe_priority { POE_HIGH, POE_MEDIUM, POE_LOW };
+extern __xdata uint8_t poe_priority[POE_PORT_COUNT];
+void poe_poll(void) __banked;
+#endif
+
 struct poe_port_status {
+#ifdef POE_IP808AR
+	bool shed;
+#endif
 	bool admin;
 	bool on;
 	uint8_t class_id;
@@ -15,7 +32,7 @@ struct poe_port_status {
 };
 
 extern __xdata struct poe_port_status poe_status;
-extern __xdata uint8_t poe_startup_ports;
+extern __xdata uint8_t poe_enabled_ports;
 
 void poe_bringup(void) __banked;
 bool poe_set_port(uint8_t port, __xdata bool enabled) __banked;

@@ -25,7 +25,7 @@ extern __xdata uint8_t sfr_data[4];
 extern __xdata struct flash_region_t flash_region;
 
 __xdata struct poe_port_status poe_status;
-__xdata uint8_t poe_startup_ports;
+__xdata uint8_t poe_enabled_ports;
 static __xdata bool poe_ready;
 static __xdata uint8_t poe_addr, poe_reg, poe_len;
 static __xdata uint8_t poe_data[4];
@@ -405,7 +405,7 @@ void poe_bringup(void) __banked
 
 	delay(100);
 	for (port = 0; port < POE_PORT_COUNT; port++) {
-		if (!poe_apply_mode(port, (poe_startup_ports >> port) & 1)) {
+		if (!poe_apply_mode(port, (poe_enabled_ports >> port) & 1)) {
 			do {
 				poe_apply_mode(port, false);
 			} while (port--);

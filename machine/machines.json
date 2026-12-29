@@ -361,7 +361,8 @@
   {
     "machine": "MERCURY_SE109P_PRO",
     "friendly_name": "Mercury SE109P Pro",
-    "pcb": "2088501109"
+    "pcb": "2088501109",
+    "pse_profile": "ip808ar"
   },
   {
     "machine": "MERCUSYS_MS108GS_M2",

@@ -136,16 +136,22 @@ endif
 ifeq ($(TELNET),1)
 	CC_FLAGS += -DTELNET_CONSOLE
 endif
-ifneq ($(strip $(PSE_IMAGE)),)
-# A bare PCB can be shared with a non-PoE variant. Require an explicit
-# machine capability before reserving flash space or compiling a driver.
-override PSE_PROFILE := $(shell jq -er --arg machine "$(MACHINE)" '.[] | select(.machine == $$machine) | .pse_profile // empty' $(MACHINE_REGISTRY))
-ifeq ($(strip $(PSE_PROFILE)),)
-$(error PSE_IMAGE requires a machine with a PSE profile)
-endif
+# Only registered products select a PSE. Some controllers require a
+# separate, verified image, others work directly over I2C.
+override PSE_PROFILE := $(shell jq -r --arg machine "$(MACHINE)" '.[] | select(.machine == $$machine) | .pse_profile // empty' $(MACHINE_REGISTRY))
+ifneq ($(PSE_PROFILE),)
 include machine/poe/$(PSE_PROFILE).mk
+endif
+ifneq ($(strip $(PSE_IMAGE)),)
+ifeq ($(strip $(PSE_SHA256)),)
+$(error PSE_IMAGE requires a machine with an external PSE image profile)
+endif
 HTML_LIMIT := $(PSE_LOCATION)
-CC_FLAGS += $(PSE_FLAGS)
+else ifneq ($(PSE_SHA256),)
+PSE_DRIVER :=
+endif
+ifneq ($(PSE_DRIVER),)
+CC_FLAGS += -DPOE_ENABLED $(PSE_FLAGS)
 endif
 
 ifeq ($(CI),1)
@@ -341,9 +347,7 @@ endif
 ifeq ($(TELNET),1)
 SRCS += telnetd.c
 endif
-ifneq ($(strip $(PSE_IMAGE)),)
 SRCS += $(PSE_DRIVER)
-endif
 
 OBJS = ${SRCS:%.c=$(BUILDDIR)/%.rel}
 MACHINE_OBJ = $(BUILDDIR)/$(MACHINE_SRC:.c=.rel)

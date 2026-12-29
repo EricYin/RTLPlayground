@@ -99,6 +99,11 @@ the managed switch assumes the base name and the unmanaged has _UNMANAGED append
 passed exactly as spelled on the command line: `make MACHINE=BRAND_MODEL_V1_0`
 needs an entry with `"machine": "BRAND_MODEL_V1_0"` in `machine/machines.json`.
 
+For controllable PoE, register a `pse_profile` from `machine/poe/` on the
+specific product. The [IP808AR](poe-ip808ar.md) uses board wiring and a
+power budget. The [RTL8238B](poe-rtl8238b.md) requires a controller image.
+A bare PCB build leaves the PSE driver out.
+
 ## Step 1: machine build settings
 
 The Makefile uses `jq` to read the matching `machine`, `friendly_name` and

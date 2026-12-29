@@ -308,7 +308,7 @@ void send_basic_info(void)
 	itoa16_html(syslog_state.server_port);
 	str_code_to_html("\"," JSONQUOTE("session_timeout") ":");
 	itoa16_html(session_timeout);
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 	str_code_to_html(",\"poe\":true");
 #endif
 #ifdef TELNET_CONSOLE

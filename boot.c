@@ -16,6 +16,9 @@
 #include "machine.h"
 #include "phy.h"
 #include "boot.h"
+#ifdef POE_IP808AR
+#include "poe.h"
+#endif
 #include "timer.h"
 
 extern __code const struct machine machine;
@@ -325,6 +328,9 @@ void setup_i2c(void) __banked
 		print_string("Configuring I2C for SFP idx="); print_byte(sfp);
 		i2c_pin_mux(machine.sds_settings[sfp].sds_settings_t.sfp.i2c);
 	}
+#ifdef POE_IP808AR
+	i2c_pin_mux(ip808ar.i2c);
+#endif
 	if (machine.gpio_exp.addr) {
 		print_string("Configuring I2C for GPIO expander");
 		i2c_pin_mux(machine.gpio_exp.i2c);

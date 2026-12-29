@@ -5,7 +5,7 @@
 #include "machine.h"
 #include "page_impl.h"
 #include "debug.h"
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 #include "poe.h"
 #endif
 
@@ -20,7 +20,7 @@ extern __xdata uint8_t cmd_history[CMD_HISTORY_SIZE];
 extern __xdata uint16_t cmd_history_ptr;
 extern __xdata struct flash_region_t flash_region;
 
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 void send_poe(void) __banked
 {
 	static __xdata uint8_t port;
@@ -43,6 +43,12 @@ void send_poe(void) __banked
 			itoa_html(poe_status.volts);
 			str_code_to_html(",\"ma\":");
 			itoa16_html(poe_status.milliamps);
+#ifdef POE_IP808AR
+			str_code_to_html(",\"prio\":");
+			itoa_html(poe_priority[port]);
+			str_code_to_html(",\"shed\":");
+			bool_to_json(poe_status.shed);
+#endif
 		}
 		char_to_html('}');
 	}

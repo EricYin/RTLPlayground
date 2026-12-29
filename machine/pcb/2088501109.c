@@ -1,5 +1,18 @@
 #define MACHINE_CHIPSET RTL8373
 #include "machine_defs.h"
+#ifdef POE_IP808AR
+#include "poe.h"
+
+__code const struct ip808ar_config ip808ar = {
+	.i2c = I2CBUS(GPIO49_I2C_SDA1, GPIO48_I2C_SCL1),
+	.addr = 0x74,
+	.hold = GPIO38,
+	.pulse = GPIO30_ACL_BIT3_EN,
+	.led = GPIO_EXP(0),
+	.max_led = GPIO_EXP(12),
+	.budget_w = 116,
+};
+#endif
 
 // Mercury SE109P Pro, based on coolsnowwolf/RTLPlayground #45.
 __code const struct machine machine = {
@@ -48,6 +61,7 @@ MACHINE_CUSTOM_INIT(
 	// Drive the active-low board reset high before enabling its output.
 	reg_bit_set(RTL837X_REG_GPIO_32_63_OUTPUT, GPIO39_I2C_SDA4 - 32);
 	reg_bit_set(RTL837X_REG_GPIO_32_63_DIRECTION, GPIO39_I2C_SDA4 - 32);
+	reg_bit_set(RTL837X_PIN_MUX_1, 29);
 
 	// Only pads 0–3 and 26–27 are active high.
 	reg_read_m(RTL837X_REG_LED_GLB_ACTIVE);

@@ -34,7 +34,7 @@
 #include "machine.h"
 #include "phy.h"
 #include "syslog.h"
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 #include "poe.h"
 #endif
 #ifdef TELNET_CONSOLE
@@ -1285,6 +1285,9 @@ static void handle_tick(void)
 		second_counter++;
 
 		handle_button();
+#ifdef POE_IP808AR
+		poe_poll();
+#endif
 		acl_poll();
 		if (dhcp_snoop_on)
 			dhcp_snoop_tick();
@@ -1777,11 +1780,15 @@ void main(void)
 	early_boot_handle_button();
 
 	port_leds_init();
-#ifdef POE_RTL8238B
-	poe_startup_ports = UINT8_MAX;
+#ifdef POE_ENABLED
+	poe_enabled_ports = UINT8_MAX;
+#ifdef POE_IP808AR
+	for (uint8_t i = 0; i < POE_PORT_COUNT; i++)
+		poe_priority[i] = POE_LOW;
+#endif
 #endif
 	execute_config();
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 	poe_bringup();
 #endif
 	if (ntp_state.enabled && !ntp_state.conn)

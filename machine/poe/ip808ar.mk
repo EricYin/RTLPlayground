@@ -1,0 +1,2 @@
+PSE_DRIVER := poe_ip808ar.c
+PSE_FLAGS := -DPOE_IP808AR

@@ -32,7 +32,7 @@
 #include "sfp.h"
 #include "dhcp.h"
 #include "syslog.h"
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 #include "poe.h"
 #endif
 #ifdef TELNET_CONSOLE
@@ -2180,6 +2180,45 @@ void parse_passwd(void)
 }
 
 
+#ifdef POE_ENABLED
+static void parse_poe(void)
+{
+	if (cmd_words_len != 4 || atoi_byte(cmd_words_b[2]) != 1 ||
+	    !atoi_results_u8 || atoi_results_u8 > POE_PORT_COUNT ||
+	    !cmd_is_space(cmd_words_b[2] + 1)) {
+		cmd_error("Expected PoE port 1-8\n");
+		return;
+	}
+	uint8_t port = atoi_results_u8 - 1;
+#ifdef POE_IP808AR
+	if (cmd_compare(1, "priority")) {
+		if (cmd_compare(3, "high"))
+			poe_priority[port] = POE_HIGH;
+		else if (cmd_compare(3, "medium"))
+			poe_priority[port] = POE_MEDIUM;
+		else if (cmd_compare(3, "low"))
+			poe_priority[port] = POE_LOW;
+		else
+			cmd_error("poe priority <1-8> <high|medium|low>\n");
+		return;
+	}
+#endif
+	bool enabled = cmd_compare(3, "on");
+	if (!cmd_compare(1, "port") || (!enabled && !cmd_compare(3, "off"))) {
+		cmd_error("poe port <1-8> <on|off>\n");
+		return;
+	}
+	if (!save_cmd) {
+		uint8_t mask = 1u << port;
+		if (enabled)
+			poe_enabled_ports |= mask;
+		else
+			poe_enabled_ports &= ~mask;
+	} else if (!poe_set_port(port, enabled))
+		cmd_error("PoE port change could not be confirmed\n");
+}
+#endif
+
 void parse_eee(void)
 {
 	__xdata int8_t port = -1;
@@ -2627,23 +2666,9 @@ void cmd_parser(void) __banked
 			parse_port();
 		} else if (cmd_compare(0, "mtu")) {
 			parse_mtu();
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 		} else if (cmd_compare(0, "poe")) {
-			if (cmd_words_len == 4 && cmd_compare(1, "port") &&
-			    atoi_byte(cmd_words_b[2]) == 1 && atoi_results_u8 >= 1 &&
-			    atoi_results_u8 <= POE_PORT_COUNT &&
-			    (cmd_buffer[cmd_words_b[2] + 1] == 0 || cmd_buffer[cmd_words_b[2] + 1] == ' ') &&
-			    (cmd_compare(3, "on") || cmd_compare(3, "off"))) {
-				if (!save_cmd) {
-					uint8_t mask = 1u << (atoi_results_u8 - 1);
-					if (cmd_compare(3, "on"))
-						poe_startup_ports |= mask;
-					else
-						poe_startup_ports &= ~mask;
-				} else if (!poe_set_port(atoi_results_u8 - 1, cmd_compare(3, "on")))
-					cmd_error("PoE port change could not be confirmed\n");
-			} else
-				cmd_error("poe port <1-8> <on|off>\n");
+			parse_poe();
 #endif
 #ifdef TELNET_CONSOLE
 		} else if (cmd_compare(0, "telnet")) {

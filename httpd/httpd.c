@@ -1127,7 +1127,7 @@ newdata:
 				send_multicast();
 			} else if (!strcmp(q, "/information.json")) {
 				send_basic_info();
-#ifdef POE_RTL8238B
+#ifdef POE_ENABLED
 			} else if (!strcmp(q, "/poe.json")) {
 				send_poe();
 #endif
