@@ -158,6 +158,11 @@ bool machine_phy_init(uint8_t mac) __banked
 	if (SFR_DATA_U16 != 0xc849)
 		return false;
 
+	// Skip the readiness wait on warm boots with a running PHY.
+	phy_read(mac, PHY_MMD30, 0x7e24);
+	if (SFR_DATA_U16 == 0x001f)
+		return true;
+
 	// SMI2 can return a constant 0x1040 for MMD31 even with a live PHY.
 	// Bound the wait, then check the actual MMD30 activation register.
 	for (uint8_t retry = 0; retry < 100; retry++) {

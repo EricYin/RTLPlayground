@@ -56,7 +56,11 @@ static inline uint8_t sfp_rate_to_sds_config(uint8_t rate)
 		return SDS_1000BASEX;
 	if (rate >= 0x19 && rate <= 0x20)  // Ethernet 2.5 GBit
 		return SDS_2500BASEX;
-	if (rate >= 0x62 /* && rate < 0x70 */) // Force higher rates to 10G (e.g., 25G, 50G)
+#ifdef BOARD_SFP_RATE_POLL
+	if (rate == 0xff) // Ignore an unready EEPROM during module swaps.
+		return 0xff;
+#endif
+	if (rate >= 0x62) // Force higher rates to 10G (e.g., 25G, 50G)
 		return SDS_10GBASER;
 
 	return 0xff;
@@ -189,6 +193,9 @@ static bool sfp_module_read(uint8_t sfp)
 		rate = 0x19;
 	else if (sfp_speed[sfp] == SFP_SPEED_10G)
 		rate = 0x69;
+	uint8_t mode = sfp_rate_to_sds_config(rate);
+	if (mode == 0xff)
+		return false;
 	print_string("  Rate: "); print_byte(rate);  // Normally 1, but 0 for DAC, can be ignored?
 	print_string("  Encoding: "); print_byte(sfp_buf[0]);
 	print_string("  Module: ");
@@ -202,15 +209,6 @@ static bool sfp_module_read(uint8_t sfp)
 	if (!sfp_get_info(sfp))
 		return false;
 
-	uint8_t mode = sfp_rate_to_sds_config(rate);
-#ifdef BOARD_SFP_RATE_POLL
-	// An unready module may return all ones instead of its bitrate.
-	if (rate == 0xff)
-		return false;
-	sfp_rate[sfp] = rate;
-#endif
-	if (mode == 0xff)
-		return false;
 	sds_pcs_config(sfp, mode, true);
 	__code const struct sfp_port *pins = &machine.sds_settings[sfp].sds_settings_t.sfp;
 	if (pins->tx_disable_until_ready) {
@@ -221,6 +219,9 @@ static bool sfp_module_read(uint8_t sfp)
 		gpio_output(pins->pin_tx_disable, false);
 	}
 
+#ifdef BOARD_SFP_RATE_POLL
+	sfp_rate[sfp] = rate;
+#endif
 	/* Let diagnostics settle after link setup. The fallback uses direct A2h reads only. */
 	if (!(sfp_options[sfp] & (SFP_DDM_SUPPORTED | SFP_DDM_ADDRESS_CHANGE))) {
 		timer_set(&sfp_wake[sfp], CLOCK_SECOND);
@@ -268,7 +269,7 @@ void handle_sfp(void) __banked
 				   sfp_speed[sds] == SFP_SPEED_AUTO && timer_expired(&sfp_wake[sds])) {
 				// A fast swap may not produce a sampled module-absent edge.
 				timer_set(&sfp_wake[sds], 5 * CLOCK_SECOND);
-				if (sfp_read_block(sds, 12, 1) && sfp_buf[0] != 0xff &&
+				if (sfp_read_block(sds, 12, 1) &&
 				    sfp_rate_to_sds_config(sfp_buf[0]) != 0xff && sfp_buf[0] != sfp_rate[sds])
 					sfp_pins_last |= 0x01 << (sds << 2);
 #endif
