@@ -851,68 +851,46 @@ uint16_t port_isolation_get(uint8_t port) __banked
 }
 
 
-void port_eee_enable(__xdata uint8_t port,__xdata uint8_t speed) __banked
+void port_eee_enable(__xdata uint8_t port, __xdata uint8_t speed) __banked
 {
 	if (!MACHINE_PORT_VALID(port) || PHY_FAILED(port))
 		return;
-	if (port_to_sds_usage(port) == SDS_SFP) {
-		print_string("EEE can't be enabled for SFP port "); print_phys_port(port); print_string("\n");
+	int8_t sds = port_to_sds(port);
+	if (sds >= 0 && is_slot_sfp(sds)) {
+		print_string("EEE can't be enabled for SFP port "); print_phys_port(port); write_char('\n');
 		return;
 	}
 
-	REG_SET(RTL837X_EEE_CTRL_BASE + (port << 8), EEE_RX_ENABLE | EEE_TX_ENABLE);
-	print_string("EEE on for "); print_phys_port(port); print_string(" speed "); 
-	// Enable all speeds up to the specified speed
+	// The first requested speed sets the upper limit, including at boot.
+	uint8_t adv = PHY_EEE_BIT_100M | PHY_EEE_BIT_1G;
+	uint8_t adv2 = 0;
+	print_string("EEE on for "); print_phys_port(port); print_string(" speed ");
 	if (speed & EEE_100) {
-			print_string("100m\n");
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, 0);
-			// Enable EEE advertisement for 100BASE-T via EEE Advertisement Reg
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, PHY_EEE_BIT_100M);
-			if (!(speed & EEE_NORESET))
-				phy_reset(port);
-			return;
+		adv = PHY_EEE_BIT_100M;
+		print_string("100m\n");
+	} else if (speed & EEE_1000) {
+		print_string("1g\n");
+	} else if (speed & EEE_2G5) {
+		adv2 = PHY_EEE_BIT_2G5;
+		print_string("2g5\n");
+	} else if (speed & EEE_5G) {
+		adv2 = PHY_EEE_BIT_2G5 | PHY_EEE_BIT_5G;
+		print_string("5g\n");
+	} else if (speed & EEE_10G) {
+		adv |= PHY_EEE_BIT_10G;
+		adv2 = PHY_EEE_BIT_2G5 | PHY_EEE_BIT_5G;
+		print_string("10g\n");
+	} else {
+		return;
 	}
-	if (speed & EEE_1000) {
-			print_string("1g\n");
-			// Disable EEE advertisement for 2.5GBASE-T via EEE Advertisement Reg 2
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, 0);
-			// Enable EEE advertisement for 100/1000BASE-T via EEE Advertisement Reg
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, PHY_EEE_BIT_1G | PHY_EEE_BIT_100M);
-			if (!(speed & EEE_NORESET))
-				phy_reset(port);
-			return;
-	}
-	if (speed & EEE_2G5) {
-			print_string("2g5\n");
-			// Enable EEE advertisement for 100/1000BASE-T via EEE Advertisement Reg
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, PHY_EEE_BIT_1G | PHY_EEE_BIT_100M);
-			// Enable EEE advertisement for 2.5GBASE-T via EEE Advertisement Reg 2
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, PHY_EEE_BIT_2G5);
-			if (!(speed & EEE_NORESET))
-				phy_reset(port);
-			return;
-	}
-	if (speed & EEE_5G) {
-			print_string("5g\n");
-			// Enable EEE advertisement for 100/1000BASE-T via EEE Advertisement Reg
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, PHY_EEE_BIT_1G | PHY_EEE_BIT_100M);
-			// Enable EEE advertisement for 2.5GBASE-T via EEE Advertisement Reg 2
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, PHY_EEE_BIT_2G5 | PHY_EEE_BIT_5G);
-			if (!(speed & EEE_NORESET))
-				phy_reset(port);
-			return;
-	}
-	if (speed & EEE_10G) {
-			print_string("10g\n");
-			// Enable EEE advertisement for 100/1000BASE-T via EEE Advertisement Reg
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, PHY_EEE_BIT_10G | PHY_EEE_BIT_1G | PHY_EEE_BIT_100M);
-			// Enable EEE advertisement for 2.5GBASE-T via EEE Advertisement Reg 2
-			phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, PHY_EEE_BIT_2G5 | PHY_EEE_BIT_5G);
-			if (!(speed & EEE_NORESET))
-				phy_reset(port);
-			return;
-	}
+	if (sds >= 0 && (machine.sds_flags[sds] & SDS_NO_EEE_2G5))
+		adv2 &= ~PHY_EEE_BIT_2G5;
 
+	REG_SET(RTL837X_EEE_CTRL_BASE + (port << 8), EEE_RX_ENABLE | EEE_TX_ENABLE);
+	phy_write(port, PHY_MMD_AN, PHY_EEE_ADV, adv);
+	phy_write(port, PHY_MMD_AN, PHY_EEE_ADV2, adv2);
+	if (!(speed & EEE_NORESET))
+		phy_reset(port);
 }
 
 

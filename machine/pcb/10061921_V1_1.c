@@ -9,7 +9,7 @@ __code const struct machine machine = {
 	.mdi_cfg = MDI_CFG(MDI_SWAPPED, MDI_SWAPPED, MDI_STRAIGHT, MDI_STRAIGHT),
 	// The RTL8221D on port 5 uses the existing RTL8221-family SDS0 path.
 	.sds_settings[0] = EPHY_RTL8221B(PHY_ADDR_RTL8221B_DEFAULT, GPIO_NA),
-	.sds_flags[0] = SDS_SKIP_SGMII_REG04,
+	.sds_flags[0] = SDS_SKIP_SGMII_REG04 | SDS_NO_EEE_2G5,
 	.sds_settings[1].usage = SDS_UNUSED,
 	.reset_pin = GPIO_NA,
 	.led_sets = {

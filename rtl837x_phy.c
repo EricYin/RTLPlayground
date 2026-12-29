@@ -272,9 +272,9 @@ void phy_config_8221b(uint8_t sds) __banked
 	// PHYCR2 PHY Specific Control Register 2, MMD 31. 0xA432), set bit 5: enable EEE
 	phy_modify(phy, PHY_MMD31, PHY_MMD31_PHYCR2, 0x0000, 0x0020);
 
-	//	p0307.003e:0000 P000008.0700003e:0001
-	// EEE avertisment 2 register MMMD 7.0x003e, set bit 0: 2.5G has EEE capability
-	phy_modify(phy, PHY_MMD_AN, PHY_EEE_ADV2, 0x0000, 0x0001);
+	// Apply the same advertisement limit before the first negotiation.
+	phy_modify(phy, PHY_MMD_AN, PHY_EEE_ADV2, PHY_EEE_BIT_2G5,
+		   machine.sds_flags[sds] & SDS_NO_EEE_2G5 ? 0 : PHY_EEE_BIT_2G5);
 	delay(20);
 
 	//	p031f.a442:043c P000008.1f00a442:0430
