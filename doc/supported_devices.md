@@ -64,7 +64,7 @@ and firmware version.
 | keepLINK | KP-9000-6XH-X2 V1.2 | No | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md) | — | 4 + 2 | `KEEPLINK_KP_9000_6XH_X2_V1_2` |
 | keepLINK | KP-9000-6XH-X2 V2.1 | No | [2M-PCB43-V2.1](devices/2M-PCB43-V2.1.md) | — | 4 + 2 | `KEEPLINK_KP_9000_6XH_X2_V2_1` |
 | keepLINK | KP-9000-6XHML-X2 V1.1 | Yes | [2M-PCB43-V1.1](devices/2M-PCB43-V1.1.md) | — | 4 + 2 | `KEEPLINK_KP_9000_6XHML_X2_V1_1` |
-| keepLINK | KP-9000-6XHML-X2 V1.2 | Yes | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md) | — | 4 + 2 | `KEEPLINK_KP_9000_6XHML_X2_V1_2` |
+| keepLINK | KP-9000-6XHML-X2 V1.2 | Yes | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md) | 2M | 4 + 2 | `KEEPLINK_KP_9000_6XHML_X2_V1_2` |
 | keepLINK | KP-9000-6XHML-X2 V2.1 | Yes | [2M-PCB43-V2.1](devices/2M-PCB43-V2.1.md) | — | 4 + 2 | `KEEPLINK_KP_9000_6XHML_X2_V2_1` |
 | keepLINK | KP-9000-9XH-X | Unknown | [2M-PCB23-V2.0](devices/2M-PCB23-V2.0.md) | — | 8 + 1 | `KEEPLINK_KP_9000_9XH_X` |
 | keepLINK | KP-9000-9XHML-X V2.2 | Yes | [2M-PCB23-V2.2](devices/2M-PCB23-V2.2.md) | 2M | 8 + 1 | `KEEPLINK_KP_9000_9XHML_X_V2_2` |

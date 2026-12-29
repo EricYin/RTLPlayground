@@ -92,10 +92,9 @@ Bottom:
 
 ## Reset Button
 
-There's an unpopulated Reset button on the front left side of the PCB.
-It can easily be soldered, you'll need an 4.5mmx4.5mm 90° button switch with a 3-pin footprint.
-I got mine here: https://de.aliexpress.com/item/1005007295346702.html
-The front case has already the hole in the metal case, you just have to punch a hole through the foil.
+V1.1 and V1.2 have a reset button. V2.1 has an unpopulated footprint
+at the front left for a 4.5 × 4.5 mm right-angle switch with three pins.
+The case has an opening under the front label.
 
 ## Power supply
 
